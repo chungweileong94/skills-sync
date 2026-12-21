@@ -14,6 +14,8 @@ Press **a** to search [skills.sh](https://skills.sh) or enter a source such as `
 
 Skills Sync opens your global inventory by default. Run `skills-sync --project` in a project directory to start there instead.
 
+In terminals with mouse support, click a skill to inspect it, a machine to connect, or a checkbox row to toggle selection. You can also click footer shortcuts and scroll with the wheel. Press **y** on the keyboard to confirm changes.
+
 ## Keyboard shortcuts
 
 | Key            | Action                                                      |

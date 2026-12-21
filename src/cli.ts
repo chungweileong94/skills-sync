@@ -19,7 +19,7 @@ const appVersion = (
 const usage = [
   "skills-sync  " + appVersion + "   ·   Vercel skills " + version,
   "",
-  "  skills-sync [--project]                 Open the keyboard interface",
+  "  skills-sync [--project]                 Open the terminal interface",
   "  skills-sync list [--project] [--json]   List local skills",
   "  skills-sync check [name] [--project]    Check for updates",
   "  skills-sync agents [id ... | --reset]   Show or choose global sync agents",

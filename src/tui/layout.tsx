@@ -6,10 +6,10 @@ import type { Item, Machines, Menu, Screen, Terminal } from "./terminal.ts";
 
 // Shortcut labels start a column. Preserve the spaces so styling never
 // changes wrapping, alignment or the number of visible commands.
+const shortcutPattern =
+  /(?:^|(?<=  ))(↑↓ or j\/k|PgUp \/ PgDn|Tab \/ Esc|[a-z] \/ [A-Z]|↑↓|Tab|Enter|Space|Esc|Ctrl\+U|[a-zA-Z/?])(?= |$)/;
 function shortcuts(text: string) {
-  const keys =
-    /(?:^|(?<=  ))(↑↓ or j\/k|PgUp \/ PgDn|Tab \/ Esc|[a-z] \/ [A-Z]|↑↓|Tab|Enter|Space|Esc|Ctrl\+U|[a-zA-Z/?])(?= |$)/;
-  return text.split(keys).map((part, i) =>
+  return text.split(shortcutPattern).map((part, i) =>
     i % 2 ? (
       <Text key={i} bold color="cyan">
         {part}
@@ -348,6 +348,24 @@ function Waiting({ screen }: { screen: Extract<Screen, { kind: "busy" }> }) {
   );
 }
 
+function toggleSelection(marked: string[], ids: string[]) {
+  return ids.every((id) => marked.includes(id))
+    ? marked.filter((id) => !ids.includes(id))
+    : [...new Set([...marked, ...ids])];
+}
+
+// Commands are separated by two or more spaces. Include the label in the hit area.
+function footerKey(hint: string, x: number, width: number) {
+  if (x === width - 1 && stringWidth(hint) > width) return;
+  for (const match of hint.matchAll(/\S+(?: \S+)*/g)) {
+    const start = stringWidth(hint.slice(0, match.index));
+    if (x < start || x >= start + stringWidth(match[0])) continue;
+    const key = shortcutPattern.exec(match[0])?.[1];
+    if (key === "↑↓") return x === start ? "↑" : "↓";
+    return key === "Tab / Esc" ? "Tab" : key;
+  }
+}
+
 function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: string }) {
   const { columns, rows } = useWindowSize();
   const width = Math.max(25, columns - 2),
@@ -376,13 +394,16 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
       ? Math.max(0, screen.items.length - 1)
       : Math.max(0, lines.length - height);
   const index = Math.min(max, frame.cursor);
+  const choosing = machines && machine !== undefined;
+  const hint = choosing
+    ? "↑↓ move   Enter choose   Tab / Esc back   q quit"
+    : screen.kind === "busy"
+      ? screen.cancel
+        ? "Esc cancel"
+        : "Working · please wait"
+      : (machines ? (width < 84 ? "Tab Macs  " : "Tab machines   ") : "") + screen.hint;
   useInput((value, key) => {
     if (ui.read().screen !== screen) return;
-    const ctrlC = key.ctrl && value === "c";
-    if (screen.kind === "busy") {
-      if (ctrlC || key.escape) screen.cancel?.();
-      return;
-    }
     const change = (patch: Partial<typeof frame>) => {
       pending.current = { ...pending.current, ...patch };
       setFrame(pending.current);
@@ -390,10 +411,77 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
     const { selected: marked, input: text } = pending.current;
     const cursor = Math.min(max, pending.current.cursor);
     const item = screen.kind === "menu" ? screen.items[cursor] : undefined;
-    const answer = (action: string) =>
-      ui.answer({ key: action, id: item?.id, selected: marked, text: text.trim() });
-    if (ctrlC) return answer("quit");
+    const answer = (action: string, id = item?.id) =>
+      ui.answer({ key: action, id, selected: marked, text: text.trim() });
+    const chooseHost = (host: string) => {
+      if (host === machines?.active) return change({ machine: undefined });
+      return ui.answer({ key: "machine", machine: host, id: item?.id, selected: marked });
+    };
     const position = pending.current.machine;
+
+    // Ink strips ESC and delivers each SGR mouse report as a single input.
+    const mouse = /^\[<(\d+);(\d+);(\d+)([Mm])$/.exec(value);
+    if (mouse) {
+      const button = Number(mouse[1]);
+      const x = Number(mouse[2]) - 2; // one-based coordinates, one column of padding
+      const y = Number(mouse[3]) - 5; // four rows above the browser
+      if (mouse[4] !== "M" || x < 0 || x >= width || columns < 27 || rows < 12) return;
+      const wheel = button === 64 ? -1 : button === 65 ? 1 : 0;
+      if (button !== 0 && !wheel) return;
+      if (y === height + 1 && !wheel) {
+        const shortcut = footerKey(hint, x, width);
+        if (!shortcut || shortcut === "y") return; // writes require keyboard confirmation
+        value = shortcut === "Space" ? " " : shortcut === "Ctrl+U" ? "u" : shortcut;
+        key = {
+          ...key,
+          return: shortcut === "Enter",
+          escape: shortcut === "Esc",
+          tab: shortcut === "Tab",
+          ctrl: shortcut === "Ctrl+U",
+          upArrow: shortcut === "↑",
+          downArrow: shortcut === "↓",
+        };
+      } else {
+        if (y < 0 || y >= height) return;
+        if (screen.kind === "menu") {
+          const rail = railWidth(screen, width);
+          if (machines && (x < rail || (!rail && position !== undefined))) {
+            const { hosts, active } = machines;
+            const current = position ?? hosts.indexOf(active);
+            const page = machinePage(machines, height).lines;
+            if (wheel)
+              return change({ machine: Math.max(0, Math.min(hosts.length - 1, current + wheel)) });
+            if (y < 1 || y > page || (rail && x >= rail - 2)) return;
+            const host = hosts[windowStart(hosts.length, current, page) + y - 1];
+            if (host !== undefined) chooseHost(host);
+            return;
+          }
+          if (!wheel) {
+            const page = choicePage(screen, index, width - rail, height);
+            const row = y - Number(page.header);
+            if (row < 0 || row >= page.lines || x - rail >= page.left) return;
+            const next = windowStart(screen.items.length, index, page.lines) + row;
+            const target = screen.items[next];
+            if (!target) return;
+            if (!screen.selected) return answer("enter", target.id);
+            return change({
+              machine: undefined,
+              cursor: next,
+              selected: target.selectable ? toggleSelection(marked, [target.id]) : marked,
+            });
+          }
+        }
+        if (wheel && (screen.kind === "menu" || screen.kind === "text"))
+          change({ machine: undefined, cursor: Math.max(0, Math.min(max, cursor + wheel)) });
+        return;
+      }
+    }
+    const ctrlC = key.ctrl && value === "c";
+    if (screen.kind === "busy") {
+      if (ctrlC || key.escape) screen.cancel?.();
+      return;
+    }
+    if (ctrlC) return answer("quit");
     if (machines && key.tab) {
       return change({
         machine: position === undefined ? machines.hosts.indexOf(machines.active) : undefined,
@@ -402,11 +490,7 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
     if (machines && position !== undefined) {
       if (key.escape) return change({ machine: undefined });
       if (value === "q") return answer("quit");
-      if (key.return) {
-        const host = machines.hosts[position]!;
-        if (host === machines.active) return change({ machine: undefined });
-        return ui.answer({ key: "machine", machine: host, id: item?.id, selected: marked });
-      }
+      if (key.return) return chooseHost(machines.hosts[position]!);
       const n = machines.hosts.length;
       if (key.upArrow || value === "k") change({ machine: (position + n - 1) % n });
       if (key.downArrow || value === "j") change({ machine: (position + 1) % n });
@@ -454,9 +538,7 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
         value === " " && item?.selectable ? [item.id] : value === "x" ? screen.bulk : undefined;
       if (toggle)
         return change({
-          selected: toggle.every((id) => marked.includes(id))
-            ? marked.filter((id) => !toggle.includes(id))
-            : [...new Set([...marked, ...toggle])],
+          selected: toggleSelection(marked, toggle),
         });
     }
     if (value.length === 1 && screen.actions?.includes(value)) answer(value);
@@ -472,14 +554,6 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
         : screen.kind === "text" && max > 0
           ? index + 1 + "–" + (index + height) + " / " + lines.length
           : "";
-  const choosing = machines && machine !== undefined;
-  const hint = choosing
-    ? "↑↓ move   Enter choose   Tab / Esc back   q quit"
-    : screen.kind === "busy"
-      ? screen.cancel
-        ? "Esc cancel"
-        : "Working · please wait"
-      : (machines ? (width < 84 ? "Tab Macs  " : "Tab machines   ") : "") + screen.hint;
   const note = choosing
     ? machineName(machines, machines.hosts[machine]!)
     : screen.kind === "busy"
@@ -554,8 +628,23 @@ export function App({ ui }: { ui: Terminal }) {
   const view = useSyncExternalStore(ui.subscribe, ui.read, ui.read);
   const { suspendTerminal } = useApp();
   useEffect(() => {
-    ui.suspend = suspendTerminal;
+    const tracking = (enabled: boolean) => {
+      if (!process.stdout.isTTY || process.env.TERM === "dumb") return;
+      process.stdout.write(enabled ? "\x1b[?1006h\x1b[?1000h" : "\x1b[?1000l\x1b[?1006l");
+    };
+    let active = true;
+    tracking(true);
+    ui.suspend = async (job) => {
+      tracking(false);
+      try {
+        await suspendTerminal(job);
+      } finally {
+        if (active) tracking(true);
+      }
+    };
     return () => {
+      active = false;
+      tracking(false);
       ui.suspend = undefined;
     };
   }, [ui, suspendTerminal]);
