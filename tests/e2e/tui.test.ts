@@ -79,3 +79,21 @@ test("resizing, arrow navigation, and typing a filter keep the active skill and 
     tty.stop();
   }
 });
+
+test("shortcuts stand out in the footer and keyboard help without coloring descriptions", async () => {
+  const { laptop } = machines();
+  const tty = terminal(laptop);
+  try {
+    await tty.wait("q quit");
+    // Ignore the order in which Ink applies bold and cyan.
+    const colors = () => tty.raw().replaceAll("\x1b[1m", "").replaceAll("\x1b[22m", "");
+    expect(colors()).toContain("\x1b[36mTab\x1b[39m Macs");
+    expect(colors()).toContain("\x1b[36ma\x1b[39m add");
+    await tty.press("?", "Inspect paths");
+    expect(colors()).toContain("\x1b[36mEnter\x1b[39m       Inspect paths");
+    await tty.press("\x1b", "Installed");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});

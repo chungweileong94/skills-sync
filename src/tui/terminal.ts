@@ -28,7 +28,7 @@ export type Menu = Base & {
   split?: boolean;
   machines?: Machines;
 };
-export type Panel = Base & { kind: "text"; lines: string[] };
+export type Panel = Base & { kind: "text"; lines: string[]; shortcuts?: boolean };
 export type Prompt = Base & { kind: "prompt"; initial?: string; lines?: string[] };
 export type Screen = Menu | Panel | Prompt | { kind: "busy"; title: string; cancel?: () => void };
 export type Answer = {

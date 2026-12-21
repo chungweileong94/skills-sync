@@ -49,6 +49,7 @@ export function terminal(machine: Machine, columns = 80) {
     wait,
     finish,
     text,
+    raw: () => buffer,
     resize: (cols: number) => {
       buffer = "";
       proc.resize(cols, 24);

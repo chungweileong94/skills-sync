@@ -4,6 +4,22 @@ import stringWidth from "string-width";
 import { clean } from "../common.ts";
 import type { Item, Machines, Menu, Screen, Terminal } from "./terminal.ts";
 
+// Shortcut labels start a column. Preserve the spaces so styling never
+// changes wrapping, alignment or the number of visible commands.
+function shortcuts(text: string) {
+  const keys =
+    /(?:^|(?<=  ))(↑↓ or j\/k|PgUp \/ PgDn|Tab \/ Esc|[a-z] \/ [A-Z]|↑↓|Tab|Enter|Space|Esc|Ctrl\+U|[a-zA-Z/?])(?= |$)/;
+  return text.split(keys).map((part, i) =>
+    i % 2 ? (
+      <Text key={i} bold color="cyan">
+        {part}
+      </Text>
+    ) : (
+      part
+    ),
+  );
+}
+
 function crop(raw: string, width: number) {
   const value = clean(raw);
   if (width <= 0) return "";
@@ -523,13 +539,13 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
         ) : (
           lines.slice(index, index + height).map((line, i) => (
             <Text key={i} wrap="truncate-end">
-              {line || " "}
+              {screen.shortcuts ? shortcuts(line || " ") : line || " "}
             </Text>
           ))
         )}
       </Box>
       <Text dimColor>{"─".repeat(width)}</Text>
-      <Text wrap="truncate-end">{hint}</Text>
+      <Text wrap="truncate-end">{shortcuts(hint)}</Text>
     </Box>
   );
 }

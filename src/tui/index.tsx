@@ -64,7 +64,14 @@ async function browse(ui: Terminal, initial: Inventory) {
         continue;
       }
       if (action === "?") {
-        await ui.notice("Keyboard shortcuts", quickHelp);
+        await ui.ask({
+          kind: "text",
+          title: "Keyboard shortcuts",
+          lines: quickHelp,
+          shortcuts: true,
+          tone: "cyan",
+          hint: "↑↓ scroll   Enter back   Esc back",
+        });
         continue;
       }
       if (action === "/") {
