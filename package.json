@@ -1,0 +1,45 @@
+{
+  "name": "skills-sync",
+  "version": "0.1.0",
+  "description": "Manage agent skills and sync reviewed revisions between your machines.",
+  "bin": {
+    "skills-sync": "./dist/skills-sync"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "start": "node dist/skills-sync",
+    "check": "vp check",
+    "lint": "vp lint",
+    "format": "vp fmt",
+    "typecheck": "tsc --noEmit",
+    "test": "vp pack && node scripts/test.ts",
+    "test:e2e": "vp pack && node scripts/test.ts tests/e2e",
+    "test:package": "node scripts/test-package.ts",
+    "prepack": "vp pack"
+  },
+  "dependencies": {
+    "ink": "^7.1.1",
+    "react": "^19.2.0",
+    "skills": "1.11.0",
+    "string-width": "^8.0.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@lydell/node-pty": "1.2.0-beta.19",
+    "@types/node": "^22.20.0",
+    "@types/react": "^19.2.0",
+    "@types/ssh2": "^1.15.5",
+    "ssh2": "^1.17.0",
+    "typescript": "^7.1.2",
+    "vite-plus": "1.11.1"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

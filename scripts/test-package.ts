@@ -1,0 +1,112 @@
+import { strict as assert } from "node:assert";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const pnpm = process.env.npm_execpath;
+assert(pnpm && process.env.npm_config_user_agent?.startsWith("pnpm/"), "Run pnpm test:package.");
+const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { name: string; version: string };
+const root = realpathSync(mkdtempSync(join(tmpdir(), "skills-sync-package-")));
+try {
+  const home = join(root, "home");
+  const prefix = join(home, "pnpm");
+  const tmp = join(root, "tmp");
+  const stage = join(root, "repository");
+  const bin = join(prefix, "bin");
+  for (const path of [bin, tmp, stage]) mkdirSync(path, { recursive: true });
+  // Never inherit package-manager settings, a shell profile or the real global prefix.
+  const env = {
+    HOME: home,
+    TMPDIR: tmp,
+    PNPM_HOME: prefix,
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_STATE_HOME: join(home, "state"),
+    XDG_DATA_HOME: join(home, "data"),
+    XDG_CACHE_HOME: join(home, "cache"),
+    PATH: [bin, prefix, dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+    CI: "1",
+    DISABLE_TELEMETRY: "1",
+    DO_NOT_TRACK: "1",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_TERMINAL_PROMPT: "0",
+    PNPM_CONFIG_FETCH_RETRIES: "0",
+    NODE_DISABLE_COMPILE_CACHE: "1",
+  };
+  function run(cwd: string, command: string, ...args: string[]) {
+    return execFileSync(command, args, {
+      cwd,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      timeout: 120_000,
+    }).trim();
+  }
+  const pm = (...args: string[]) => run(root, pnpm!, ...args);
+  for (const command of [
+    ["bin", "-g"],
+    ["root", "-g"],
+    ["store", "path"],
+  ]) {
+    const path = pm(...command);
+    assert(
+      path.startsWith(prefix + sep),
+      "Refusing a pnpm path outside the temporary prefix: " + path,
+    );
+  }
+  const command = join(pm("bin", "-g"), pkg.name);
+  // Exercise the same source-only install as a GitHub client, without
+  // publishing, relying on a remote, or changing the working repository.
+  for (const file of [
+    "package.json",
+    "pnpm-lock.yaml",
+    "tsconfig.json",
+    "vite.config.ts",
+    "README.md",
+    "src",
+    "scripts",
+    "tests",
+  ]) {
+    cpSync(file, join(stage, file), { recursive: true });
+  }
+  const git = (...args: string[]) => run(stage, "git", ...args);
+  git("init", "-q", "--initial-branch=main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  const source = "git+" + pathToFileURL(stage).href;
+  const install = (version: string) => {
+    git("add", ".");
+    git("commit", "-qm", version);
+    const spec = source + "#" + git("rev-parse", "HEAD");
+    // Only these disposable commits can run their prepack build.
+    pm("add", "-g", spec, "--allow-build=" + pkg.name + "@" + spec);
+    assert.equal(run(root, command, "--version"), version);
+  };
+  const manifest = join(stage, "package.json");
+  const prior = { ...pkg, version: "0.0.0-previous" };
+  writeFileSync(manifest, JSON.stringify(prior));
+  install(prior.version);
+  cpSync("package.json", manifest);
+  install(pkg.version);
+  assert.match(run(root, command, "--help"), /Vercel skills/);
+  assert.equal(run(root, command, "list", "--json"), "[]");
+  assert.match(run(root, command, "doctor"), /Global · 0 skills/);
+  pm("remove", "-g", pkg.name);
+  assert(!existsSync(command), "Uninstall left the command installed");
+  console.log(
+    "Verified Git install, upgrade, inventory, doctor and uninstall in a temporary pnpm home.",
+  );
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
