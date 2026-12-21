@@ -43,7 +43,10 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     await tty.press("\r", "Installed");
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
-    const details = await tty.press("\r", "Esc back");
+    // The comparison and details share the same content and "Esc back".
+    // Wait for the details-only footer and exclude late comparison output.
+    await tty.press("\r", "Enter back");
+    const details = await tty.waitFrame("Enter back   Esc back");
     expect(details).toContain("Already in sync.");
     expect(details.split(one)).toHaveLength(2);
     expect(details).not.toContain("Destination");
