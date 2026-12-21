@@ -6,15 +6,11 @@ For the Git install or local development on macOS, use pnpm 12.29, Git and OpenS
 
 ## Install on each Mac
 
-Once the project is on GitHub, [install directly from Git](https://pnpm.io/package-sources) on each Mac. Replace `OWNER` and `FULL_COMMIT_SHA` with the repository owner and the same trusted revision on both machines. No local checkout is needed.
+Install the published package on each Mac. The executable is still named `skills-sync`. If you installed the old unscoped package, first run `pnpm remove -g skills-sync` to avoid a command name conflict.
 
 ```sh
-pnpm add -g 'github:OWNER/skills-sync#FULL_COMMIT_SHA'
+pnpm add -g @chungwei/skills-sync
 ```
-
-The Git source needs a build. If pnpm reports `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, verify the repository and revision, then repeat the command with `--allow-build='EXACT_PACKAGE_KEY'`. Use the full [commit-specific key](https://pnpm.io/settings/build) shown in the error. pnpm runs the package's `prepack` script to build the executable. For upgrades, install the new trusted commit the same way.
-
-If you already have a checkout with dependencies installed, run `pnpm build` followed by `pnpm add -g .` there. Keep that checkout in place and rebuild after pulling changes.
 
 Run diagnostics before opening the app.
 
@@ -23,7 +19,19 @@ skills-sync doctor
 skills-sync
 ```
 
-Use `pnpm remove -g skills-sync` to uninstall. Run `skills-sync setup-peer` again after upgrading if you use the optional SSH launcher. The CLI runs under Node and requires no change to Gatekeeper. No daemon starts at login. Uninstalling the app leaves installed skills and recovery data in place.
+Use `pnpm update -g @chungwei/skills-sync` to upgrade or `pnpm remove -g @chungwei/skills-sync` to uninstall. Run `skills-sync setup-peer` again after upgrading if you use the optional SSH launcher. The CLI runs under Node and requires no change to Gatekeeper. No daemon starts at login. Uninstalling the app leaves installed skills and recovery data in place.
+
+### Install from source
+
+With repository access, you can [install directly from Git](https://pnpm.io/package-sources) on each Mac. Replace `OWNER` and `FULL_COMMIT_SHA` with the repository owner and the same trusted revision on both machines. No local checkout is needed.
+
+```sh
+pnpm add -g 'github:OWNER/skills-sync#FULL_COMMIT_SHA'
+```
+
+The Git source needs a build. If pnpm reports `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, verify the repository and revision, then repeat the command with `--allow-build='EXACT_PACKAGE_KEY'`. Use the full [commit-specific key](https://pnpm.io/settings/build) shown in the error. pnpm runs the package's `prepack` script to build the executable. For upgrades, install the new trusted commit the same way.
+
+If you already have a checkout with dependencies installed, run `pnpm build` followed by `pnpm add -g .` there. Keep that checkout in place and rebuild after pulling changes.
 
 For development, `pnpm build` and `pnpm start` open the real inventory. `skills-sync` always starts in global scope unless given `--project`. The project root is the directory where you started the command. Changes require a review and **y**. Only open projects and install sources you trust.
 

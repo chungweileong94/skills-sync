@@ -1,5 +1,5 @@
 {
-  "name": "skills-sync",
+  "name": "@chungwei/skills-sync",
   "version": "0.1.0",
   "description": "Manage agent skills and sync reviewed revisions between your machines.",
   "bin": {
@@ -10,6 +10,9 @@
     "README.md"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "vp pack",
     "start": "node dist/skills-sync",

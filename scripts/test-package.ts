@@ -65,7 +65,7 @@ try {
       "Refusing a pnpm path outside the temporary prefix: " + path,
     );
   }
-  const command = join(pm("bin", "-g"), pkg.name);
+  const command = join(pm("bin", "-g"), "skills-sync");
   // Exercise the same source-only install as a GitHub client, without
   // publishing, relying on a remote, or changing the working repository.
   for (const file of [
