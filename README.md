@@ -4,8 +4,21 @@ Browse, install, update, and remove agent skills from your terminal. Compare two
 
 ## Quick start
 
+On macOS, install with Homebrew. Both commands use Homebrew’s Node 24 without changing the Node version in your shell.
+
+```sh
+brew install chungweileong94/tap/skills-sync
+```
+
+Alternatively, use npm with Node.js 22.20.0 or later.
+
 ```sh
 npm install -g @chungwei/skills-sync
+```
+
+If you switch installers, remove the previous installation first. Run `type -a skills-sync ss` to check which commands your shell finds.
+
+```sh
 skills-sync doctor
 skills-sync
 ```
@@ -117,7 +130,12 @@ For installs and revision changes, the receiving Mac fetches and verifies each s
 
 ## Update or uninstall
 
-Update with `npm update -g @chungwei/skills-sync`. To remove the CLI, run `npm uninstall -g @chungwei/skills-sync`. Your installed skills and recovery data stay in place.
+| Installer | Update                                | Uninstall                                |
+| --------- | ------------------------------------- | ---------------------------------------- |
+| Homebrew  | `brew upgrade skills-sync`            | `brew uninstall skills-sync`             |
+| npm       | `npm update -g @chungwei/skills-sync` | `npm uninstall -g @chungwei/skills-sync` |
+
+Your installed skills and recovery data stay in place.
 
 ## Development
 
