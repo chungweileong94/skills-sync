@@ -62,6 +62,13 @@ function identity(pin: Pin, name: string) {
 function describe(row: Row) {
   const a = row.from?.pin,
     b = row.to?.pin;
+  if (row.action === "match" && a) {
+    return [
+      "Already in sync. Both machines have the same files.",
+      "Source · " + identity(a, row.name),
+      "Commit · " + a.commit,
+    ];
+  }
   return [
     row.reason,
     ...(a ? ["Source · " + identity(a, row.name)] : []),
@@ -197,12 +204,12 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
       }
       if (!selected.length) {
         const row = rows.find((r) => r.name === focus);
-        if (row)
-          await ui.notice(row.name, [
-            ...describe(row),
-            "",
-            "Use Space to select eligible changes.",
-          ]);
+        if (row) {
+          const lines = describe(row);
+          if (selectable(row))
+            lines.push("", "Press Esc to go back, then Space to select this skill.");
+          await ui.notice(row.name, lines);
+        }
         continue;
       }
       const review = await ui.busy(

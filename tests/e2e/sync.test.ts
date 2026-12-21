@@ -23,6 +23,8 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     await tty.wait("release-notes");
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
+    await tty.press("\r", "Press Esc to go back, then Space to select this skill.");
+    await tty.press("\x1b", "Push ·");
     await tty.press(" ", "1 selected");
     await tty.press("d", "Pull ·");
     await tty.wait("0 selected");
@@ -39,6 +41,15 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     const same = JSON.parse(laptop.cli("compare", "desktop", "--json"));
     expect(same.rows.map((r: { action: string }) => r.action)).toEqual(["match", "keep"]);
     await tty.press("\r", "Installed");
+    await tty.press("s", "Sync global skills");
+    await tty.press("\r", "Push ·");
+    const details = await tty.press("\r", "Esc back");
+    expect(details).toContain("Already in sync.");
+    expect(details.split(one)).toHaveLength(2);
+    expect(details).not.toContain("Destination");
+    expect(details).not.toContain("Space");
+    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Installed");
     desktop.install("release-notes", two);
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
