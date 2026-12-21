@@ -55,14 +55,14 @@ async function choosePeer(ui: Terminal, host?: string): Promise<Peer> {
   return peer;
 }
 
-function identity(pin: Pin, name: string) {
+function identity(pin: Pick<Pin, "repo" | "original">, name: string) {
   return pin.repo + "@" + pin.original + (pin.original === name ? "" : " → " + name);
 }
 
 function describe(row: Row) {
-  const a = row.from?.pin,
-    b = row.to?.pin;
-  if (row.action === "match" && a) {
+  const a = row.from?.pin ?? row.from?.missingCommit,
+    b = row.to?.pin ?? row.to?.missingCommit;
+  if (row.action === "match" && a && "commit" in a) {
     return [
       "Already in sync. Both machines have the same files.",
       "Source · " + identity(a, row.name),
@@ -73,8 +73,8 @@ function describe(row: Row) {
     row.reason,
     ...(a ? ["Source · " + identity(a, row.name)] : []),
     ...(b ? ["Destination · " + identity(b, row.name)] : []),
-    ...(a ? ["Source commit · " + a.commit] : []),
-    ...(b ? ["Destination commit · " + b.commit] : []),
+    ...(row.from?.pin ? ["Source commit · " + row.from.pin.commit] : []),
+    ...(row.to?.pin ? ["Destination commit · " + row.to.pin.commit] : []),
   ];
 }
 function item(row: Row): Item {
@@ -127,7 +127,12 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
         ? "Push · " + here + " → " + peer.host
         : "Pull · " + peer.host + " → " + here;
       const rows = session.rows.filter((row) =>
-        [row.name, row.action, row.from?.pin?.repo, row.to?.pin?.repo]
+        [
+          row.name,
+          row.action,
+          row.from?.pin?.repo ?? row.from?.missingCommit?.repo,
+          row.to?.pin?.repo ?? row.to?.missingCommit?.repo,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -217,13 +222,17 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
         (signal) => session.prepare(selected, signal),
       );
       const ready = review.rows.filter((r) => !r.problem);
+      const byName = new Map(rows.map((row) => [row.name, row]));
+      const repairs = ready.filter((r) => byName.get(r.name)?.to?.missingCommit).length;
       const details = review.rows.flatMap((r) => {
-        const row = rows.find((x) => x.name === r.name)!;
+        const row = byName.get(r.name)!;
         const revision = row.from!.pin!;
         return r.problem
           ? ["Skipped · " + r.name + " · " + r.problem]
           : [
-              row.action + " · " + identity(revision, r.name),
+              (row.to?.missingCommit ? "Repair missing commit" : row.action) +
+                " · " +
+                identity(revision, r.name),
               (row.to?.pin ? row.to.pin.commit.slice(0, 10) + " → " : "") + revision.commit,
               ...(r.readers?.length ? ["Other readers · " + r.readers.join(", ")] : []),
             ];
@@ -235,12 +244,17 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
         tone: "yellow",
         lines: [
           route + " · Global",
-          targets,
-          "Placement · " +
-            (review.mode === "symlink"
-              ? "Shared copy with agent links"
-              : "Copy into each target directory"),
-          "The receiving copy stays pinned. Press f in Installed to follow upstream.",
+          ...(ready.length > repairs
+            ? [
+                targets,
+                "Placement · " +
+                  (review.mode === "symlink"
+                    ? "Shared copy with agent links"
+                    : "Copy into each target directory"),
+                "Installs and file changes pin the revision. Press f in Installed to follow upstream.",
+              ]
+            : []),
+          ...(repairs ? ["Commit repairs leave files, links and update settings unchanged."] : []),
           "No removals. Review source trust separately. This preview lasts five minutes.",
           "",
           ...details,

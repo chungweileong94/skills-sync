@@ -10,6 +10,7 @@ import {
   type Inventory,
   type Skill,
 } from "../skills/inventory.ts";
+import { canRepair } from "../skills/repair.ts";
 import { previousDigest } from "../skills/recovery.ts";
 
 export const nameSchema = z.string().regex(namePattern);
@@ -30,6 +31,11 @@ const itemSchema = z
     name: nameSchema,
     present: z.boolean(),
     pin: pinSchema.optional(),
+    // Only destinations can use these files. A sender must supply a complete pin.
+    missingCommit: pinSchema
+      .omit({ commit: true })
+      .extend({ requiredCommit: pinSchema.shape.commit.optional() })
+      .optional(),
     problem: z
       .enum([
         "Untracked",
@@ -41,7 +47,7 @@ const itemSchema = z
       ])
       .optional(),
   })
-  .refine((x) => Boolean(x.pin) !== Boolean(x.problem));
+  .refine((x) => [x.pin, x.problem, x.missingCommit].filter(Boolean).length === 1);
 export const manifestSchema = z.strictObject({
   token: hashSchema,
   agents: z.array(agentId).min(1).max(100),
@@ -72,18 +78,27 @@ async function summarize(
     !namePattern.test(original)
   )
     return blocked("Unsupported source");
-  if (!skill.lock.commit || !commitPattern.test(skill.lock.commit)) return blocked("No commit");
+  const { commit, ref } = skill.lock;
+  if (!canRepair(skill) && (!commit || !commitPattern.test(commit))) return blocked("No commit");
   try {
     const state = await inspect(inv, name, skill);
     if (!state.digest) return blocked("Missing files");
     const known = await previousDigest(inv, skill);
     if (known && known !== state.digest) return blocked("Local edits");
+    const content = { repo: skill.source, original, digest: state.digest };
     return {
       stamp: state.stamp,
       entry: {
         name,
         present: effectivePaths(inv, name, agents).every((p) => state.paths.includes(p)),
-        pin: { repo: skill.source, original, commit: skill.lock.commit, digest: state.digest },
+        ...(commit
+          ? { pin: { ...content, commit } }
+          : {
+              missingCommit: {
+                ...content,
+                requiredCommit: ref && commitPattern.test(ref) ? ref : undefined,
+              },
+            }),
       },
     };
   } catch {
@@ -132,16 +147,46 @@ export function compare(from: Manifest, to: Manifest): Row[] {
         action: "keep",
         reason: "Only on the destination. Nothing will be deleted.",
       };
-    if (!a.pin) return { ...base, action: "skip", reason: "Source · " + a.problem };
+    if (!a.pin)
+      return {
+        ...base,
+        action: "skip",
+        reason: a.missingCommit
+          ? "Source has no commit. Repair it first with m in Installed."
+          : "Source · " + a.problem,
+      };
     if (!b)
       return {
         ...base,
         action: "install",
         reason: "Install the verified revision for " + to.agents.join(", "),
       };
-    if (!b.pin) return { ...base, action: "conflict", reason: "Destination · " + b.problem };
-    if (a.pin.repo.toLowerCase() !== b.pin.repo.toLowerCase() || a.pin.original !== b.pin.original)
+    const destination = b.pin ?? b.missingCommit;
+    if (!destination) return { ...base, action: "conflict", reason: "Destination · " + b.problem };
+    if (
+      a.pin.repo.toLowerCase() !== destination.repo.toLowerCase() ||
+      a.pin.original !== destination.original
+    )
       return { ...base, action: "conflict", reason: "Different sources use this name" };
+    if (!b.pin) {
+      if (b.missingCommit?.requiredCommit && b.missingCommit.requiredCommit !== a.pin.commit)
+        return {
+          ...base,
+          action: "conflict",
+          reason: "The destination is pinned to a different commit.",
+        };
+      if (destination.digest !== a.pin.digest)
+        return {
+          ...base,
+          action: "conflict",
+          reason: "Destination has no commit and its files differ. Check for local edits.",
+        };
+      return {
+        ...base,
+        action: "repair",
+        reason: "Record the missing commit. Files, links and update settings stay in place.",
+      };
+    }
     if (a.pin.commit !== b.pin.commit)
       return {
         ...base,

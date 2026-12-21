@@ -130,7 +130,7 @@ test("a missing peer executable never affects local inventory", () => {
   expect(result.stderr).toContain("PATH");
   desktop.cli("setup-peer");
   laptop.cli("peers", "add", "desktop", "--launcher");
-  expect(laptop.cli("doctor", "desktop")).toContain("protocol 1");
+  expect(laptop.cli("doctor", "desktop")).toContain("protocol 2");
   expect(laptop.cli("list")).toContain("release-notes");
   expect(existsSync(desktop.file("release-notes"))).toBe(false);
 });

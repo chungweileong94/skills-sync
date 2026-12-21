@@ -5,11 +5,14 @@ import { inspect, type Footprint } from "../skills/content.ts";
 import {
   effectivePaths,
   findSkill,
+  requireSkill,
   inventory,
   writable,
   installationMode,
   otherReaders,
 } from "../skills/inventory.ts";
+import { inspectRepair } from "../skills/manage.ts";
+import { matchingCommit, saveCommit } from "../skills/repair.ts";
 import { recoverable, serialize } from "../skills/recovery.ts";
 import {
   installPrepared,
@@ -40,11 +43,16 @@ export const resultsSchema = z
   .array(z.strictObject({ name: nameSchema, ok: z.boolean(), detail: z.string().max(240) }))
   .max(500);
 export type Results = z.infer<typeof resultsSchema>;
-type Step = { op: PreparedInstall; before: Footprint };
+type Step = { before: Footprint } & (
+  | { kind: "install"; op: PreparedInstall }
+  | { kind: "commit"; commit: string; digest: string }
+);
 
 function reason(e: unknown) {
   // Errors crossing the wire are deliberately generic. Vercel diagnostics may contain private paths.
   const detail = message(e);
+  if (/Installed files differ/.test(detail))
+    return "The matching files differ from the GitHub revision. Check both copies for edits.";
   if (/Local edit|Local change/i.test(detail))
     return "Local edits. Review them on the destination.";
   if (/agent|excluded|restriction/i.test(detail))
@@ -104,6 +112,15 @@ export class Destination {
         const targets = effectivePaths(inv, name, agents);
         const old = findSkill(inv, name);
         try {
+          if (row.to?.missingCommit) {
+            const skill = requireSkill(inv, name);
+            const { before } = await inspectRepair(inv, skill);
+            check(before.digest === digest, "Local edits");
+            await matchingCommit(inv, skill, digest, commit, signal);
+            steps.set(name, { kind: "commit", commit, digest, before });
+            output.push({ name });
+            continue;
+          }
           const before = await inspect(inv, name, old, targets);
           if (old) {
             check(
@@ -121,7 +138,7 @@ export class Destination {
             });
             continue;
           }
-          steps.set(name, { op, before });
+          steps.set(name, { kind: "install", op, before });
           const readers = otherReaders(inv, agents, old);
           output.push({ name, ...(readers.length ? { readers } : {}) });
         } catch (e) {
@@ -172,6 +189,20 @@ export class Destination {
             const now = await inventory("global");
             writable(now);
             check(now.generation === current.generation, "Destination changed");
+            if (step.kind === "commit") {
+              const skill = requireSkill(now, name);
+              const { before } = await inspectRepair(now, skill);
+              check(before.stamp === step.before.stamp, "Files changed");
+              current = await recoverable(now, "Repair missing commit · " + name, [before], () =>
+                saveCommit(now, skill, step.commit, step.digest),
+              );
+              results.push({
+                name,
+                ok: true,
+                detail: "Recorded missing commit · " + step.commit.slice(0, 10),
+              });
+              continue;
+            }
             const state = await inspect(
               now,
               name,

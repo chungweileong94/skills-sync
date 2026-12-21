@@ -1,4 +1,4 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -36,11 +36,20 @@ export async function settings(): Promise<Settings> {
   return parsed.data;
 }
 
-export async function writePrivate(file: string, data: unknown) {
+export async function writePrivate(
+  file: string,
+  data: unknown,
+  beforeRename?: () => Promise<void>,
+) {
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   const tmp = file + "." + randomUUID();
   await writeFile(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-  await rename(tmp, file);
+  try {
+    await beforeRename?.();
+    await rename(tmp, file);
+  } finally {
+    await rm(tmp, { force: true });
+  }
 }
 
 export async function saveSettings(value: Settings) {

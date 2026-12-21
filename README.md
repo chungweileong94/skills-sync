@@ -24,6 +24,7 @@ Skills Sync opens your global inventory by default. Run `skills-sync --project` 
 | a              | Add a skill                                                 |
 | c / C          | Check one skill or all skills for updates                   |
 | u              | Update the selected skill using Vercel Skills               |
+| m              | Repair a missing commit for a global GitHub skill           |
 | f              | Follow the upstream default branch again for a pinned skill |
 | r              | Review removal of the selected skill                        |
 | p              | Switch between global and project skills                    |
@@ -31,13 +32,17 @@ Skills Sync opens your global inventory by default. Run `skills-sync --project` 
 | Tab            | Open or focus **Machines** in global scope                  |
 | ? / Esc / q    | Show help, go back, or quit                                 |
 
+If a global GitHub skill shows `no commit`, press **m**. Press **Enter** to check the recorded ref or default branch, or paste a full commit SHA if the branch has moved. Skills Sync compares the installed files with that revision. If they match, review the commit and press **y** to record it in the displayed lockfile. Your files and agent links stay in place. A match verifies the content, but several commits can contain the same files.
+
+The default lockfile is `~/.agents/.skill-lock.json`. If you set `XDG_STATE_HOME`, Vercel uses `$XDG_STATE_HOME/skills/.skill-lock.json`. Repair supports version 3 lockfiles inside your home directory.
+
 ## Sync between Macs
 
 Sync is optional and runs on demand. It works with global skills tracked on GitHub. For project skills, share `skills-lock.json` through Git.
 
 ### Connect a Mac
 
-1. Install Skills Sync on both Macs. Each Mac needs its own Git access to any private skill repositories.
+1. Install the same release of Skills Sync on both Macs. Each Mac needs its own Git access to any private skill repositories.
 2. Connect both Macs to Tailscale or another trusted network. Enable [Remote Login](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac) on the remote Mac for the intended account.
 3. Set up key-based SSH access. The commands below use `desktop` as an alias in `~/.ssh/config`. Verify the host key on first connection and check that SSH works without a password prompt.
 
@@ -66,7 +71,9 @@ skills-sync
 3. Press **Space** to mark individual skills. **x** toggles all visible installs and repairs. Select revision changes individually.
 4. Press **Enter** to verify the revisions and review the changes. Press **y** to apply or **Esc** to cancel.
 
-The receiving Mac fetches and verifies each selected GitHub revision, then pins it to that commit. Skills that exist only on the receiving Mac stay in place. Resolve local edits and conflicts before retrying.
+If both Macs show `no commit`, use **m** once on the sending Mac. Sync offers **Repair** when the receiving Mac has the same skill from the same repository with identical files. The receiving Mac verifies those files against the GitHub commit before recording it. Its files, links and update settings stay unchanged. Different files appear as a conflict.
+
+For installs and revision changes, the receiving Mac fetches and verifies each selected GitHub revision, then pins it to that commit. Skills that exist only on the receiving Mac stay in place. Resolve local edits and conflicts before retrying.
 
 ## Troubleshooting
 

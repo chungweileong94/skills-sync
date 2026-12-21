@@ -7,8 +7,10 @@ import {
   prepareAdd,
   prepareChange,
   prepareRestore,
+  prepareRepair,
   type Review,
 } from "../skills/manage.ts";
+import { canRepair } from "../skills/repair.ts";
 import { githubUrl, openSource } from "../skills/sources.ts";
 import { Back, type Terminal } from "./terminal.ts";
 
@@ -16,10 +18,11 @@ export function describe(skill: Skill) {
   const agents = unique([...skill.agents, ...skill.targets.map((t) => t.agent)]);
   return [
     skill.name + " · " + skill.status,
+    ...(canRepair(skill) ? ["Press m to repair the missing commit."] : []),
     agents.length ? "Agents · " + agents.join(", ") : "No detected agent placements",
     skill.source ?? "Local skill · untracked",
     skill.lock?.commit ?? "No recorded commit",
-    ...(skill.status === "tracked" && !skill.lock?.commit
+    ...(skill.status === "tracked" && !skill.lock?.commit && !canRepair(skill)
       ? ["Sync needs a recorded GitHub commit. Protect local edits before reimporting."]
       : []),
     ...(skill.lock?.ref
@@ -215,6 +218,28 @@ export async function manage(ui: Terminal, inv: Inventory, action: string, skill
     );
   }
   if (!skill) return;
+  if (action === "m") {
+    check(canRepair(skill), "Select a tracked global GitHub skill with no recorded commit.");
+    const answer = await ui.ask({
+      kind: "prompt",
+      title: "Find matching commit · " + skill.name,
+      note:
+        "Press Enter to check " +
+        (skill.lock?.ref ?? "the default branch") +
+        ", or enter a full commit SHA.",
+      lines: ["", "Only an exact match can be recorded. You will review it first."],
+      hint: "Enter verify   Esc cancel",
+    });
+    if (answer.key === "esc") return;
+    return confirm(
+      ui,
+      await ui.busy(
+        "Verifying installed files",
+        (signal) => prepareRepair(inv, skill, answer.text, signal),
+        (review) => review.dispose(),
+      ),
+    );
+  }
   if (action === "f") {
     return confirm(
       ui,
@@ -243,6 +268,7 @@ export const quickHelp = [
   "  a           Search skills.sh or enter a source",
   "  c / C       Check the selected skill / all skills",
   "  u           Update the selected skill through Vercel",
+  "  m           Repair a missing commit for a global GitHub skill",
   "  f           Follow the original upstream of a pinned skill",
   "  r           Remove all local placements after review",
   "  i           Restore from the project lockfile",

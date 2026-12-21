@@ -6,7 +6,7 @@ import { check, message, parseJson } from "../common.ts";
 import { hashSchema, manifestSchema, names, snapshot } from "../sync/inventory.ts";
 import { Destination, resultsSchema, reviewSchema } from "../sync/plan.ts";
 
-export const protocol = 1;
+export const protocol = 2;
 export const helloSchema = z.strictObject({
   protocol: z.literal(protocol),
   engine: z.string().max(64),

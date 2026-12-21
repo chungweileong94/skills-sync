@@ -7,7 +7,7 @@ test("built app connects through actual OpenSSH over private pipes, including ho
   const { root, laptop, desktop, one, advance } = machines();
   desktop.cli("agents", "codex");
   const info = laptop.cli("doctor", "desktop");
-  expect(info).toContain("protocol 1");
+  expect(info).toContain("protocol 2");
   expect(info).toContain("Remote targets · codex");
   advance();
   laptop.install("release-notes", one);
@@ -23,7 +23,7 @@ test("built app connects through actual OpenSSH over private pipes, including ho
   desktop.cli("setup-peer");
   desktop.cli("setup-peer");
   laptop.cli("peers", "add", "desktop", "--launcher");
-  expect(laptop.cli("doctor", "desktop")).toContain("protocol 1");
+  expect(laptop.cli("doctor", "desktop")).toContain("protocol 2");
   writeFileSync(join(root, "known_hosts"), "");
   expect(laptop.attempt("doctor", "desktop").status).toBe(1);
   expect(readFileSync(join(root, "known_hosts"), "utf8")).toBe("");

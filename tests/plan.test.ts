@@ -54,6 +54,22 @@ test("comparison keeps destination-only skills, requires explicit changes and bl
   const pin = base.pin!;
   const action = (entry: Entry) => compare(origin, { ...origin, skills: [entry] })[0]!.action;
   expect(action(base)).toBe("match");
+  const { repo, original, digest, commit } = pin;
+  const candidate = { name: base.name, present: true, missingCommit: { repo, original, digest } };
+  expect(action(candidate)).toBe("repair");
+  for (const patch of [
+    { repo: "different/source" },
+    { original: "another" },
+    { digest: "f".repeat(64) },
+    { requiredCommit: "b".repeat(40) },
+  ]) {
+    expect(action({ ...candidate, missingCommit: { ...candidate.missingCommit, ...patch } })).toBe(
+      "conflict",
+    );
+  }
+  expect(
+    action({ ...candidate, missingCommit: { ...candidate.missingCommit, requiredCommit: commit } }),
+  ).toBe("repair");
   expect(action({ ...base, present: false })).toBe("repair");
   expect(action({ ...base, pin: { ...pin, repo: "other/skills" } })).toBe("conflict");
   expect(action({ ...base, pin: { ...pin, original: "other" } })).toBe("conflict");

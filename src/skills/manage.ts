@@ -17,6 +17,7 @@ import {
   type Inventory,
   type Skill,
 } from "./inventory.ts";
+import { canRepair, matchingCommit, saveCommit } from "./repair.ts";
 import { recoverable, remember, serialize } from "./recovery.ts";
 import {
   githubUrl,
@@ -257,6 +258,49 @@ function possibleChanges(
   if (action === "update" && inv.scope === "project")
     prospective.push(join(inv.cwd, "agent", "subagents"));
   return unique(prospective);
+}
+
+export async function inspectRepair(inv: Inventory, skill: Skill) {
+  writable(inv);
+  const name = literalName(skill.name);
+  check(
+    inv.scope === "global" && requireSkill(inv, name) === skill && canRepair(skill),
+    "Select a tracked global GitHub skill with no recorded commit.",
+  );
+  checkLayout(inv, skill);
+  checkIncluded(inv, name, skill.renamedFrom);
+  const prospective = possibleChanges(inv, name, placementAgents(inv, skill), "update");
+  const before = await inspect(inv, name, skill, prospective);
+  return { name, before, prospective };
+}
+
+export async function prepareRepair(
+  inv: Inventory,
+  skill: Skill,
+  requested = "",
+  signal?: AbortSignal,
+): Promise<Review> {
+  const { name, before, prospective } = await inspectRepair(inv, skill);
+  const digest = before.digest;
+  check(digest, "No installed files to verify.");
+  const commit = await matchingCommit(inv, skill, digest, requested, signal);
+  return review(
+    inv,
+    "Repair missing commit · " + name,
+    [
+      "Source · " + skill.source,
+      ...(skill.renamedFrom ? ["Published as · " + skill.renamedFrom] : []),
+      "Matching commit · " + commit,
+      "All installed copies match. Only the lock entry will change.",
+      "A recovery copy will be saved. Skill files and agent links stay in place.",
+      inv.lock,
+    ],
+    [{ name, before, prospective }],
+    async () => {
+      await saveCommit(inv, skill, commit, digest);
+      return "Repaired · " + name + "\nRecorded commit · " + commit;
+    },
+  );
 }
 
 export async function prepareChange(

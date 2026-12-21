@@ -93,7 +93,7 @@ export async function context(scope: Scope, project = process.cwd()): Promise<Co
 
 // listSkills can treat an unreadable lock as empty. Check it independently.
 // Only the packaged CLI knows about sourceUrl and subagent destinations.
-// Read those fields defensively to restrict its side effects, never to write a lock.
+// These guards restrict CLI side effects. Metadata repair validates the full lock separately.
 const guardSchema = z.object({
   source: z.string().min(1),
   sourceType: z.string().min(1),

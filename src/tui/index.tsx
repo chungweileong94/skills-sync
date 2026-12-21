@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { render } from "ink";
 import { message } from "../common.ts";
 import { inventory, type Inventory } from "../skills/inventory.ts";
+import { canRepair } from "../skills/repair.ts";
 import { App } from "./layout.tsx";
 import { describe, manage, quickHelp } from "./manage.ts";
 import { machineList, sync } from "./sync.ts";
@@ -52,7 +53,7 @@ async function browse(ui: Terminal, initial: Inventory) {
           "/ filter  a add  c check  u update  r remove  " +
           (inv.scope === "project" ? "i restore" : "s sync") +
           "  ? help  q quit",
-        actions: "/acuCrpifs?R",
+        actions: "/acuCrpifsm?R",
       });
       refreshed = a.key === "R";
       focus = a.id;
@@ -90,8 +91,10 @@ async function browse(ui: Terminal, initial: Inventory) {
           kind: "text",
           title: "Skill details",
           lines: [...describe(skill), ...(inv.issue ? ["", inv.issue] : []), ...inv.warnings],
-          actions: "curf",
-          hint: "c check   u update   r remove   f follow upstream   Esc back",
+          actions: canRepair(skill) ? "curfm" : "curf",
+          hint: canRepair(skill)
+            ? "m repair commit   c check   u update   r remove   Esc back"
+            : "c check   u update   r remove   f follow upstream   Esc back",
         });
         if (["esc", "enter"].includes(reply.key)) continue;
         action = reply.key;
