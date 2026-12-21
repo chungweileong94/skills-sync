@@ -15,39 +15,6 @@ import { githubUrl, openSource } from "../skills/sources.ts";
 import { offerSync } from "./update-sync.ts";
 import { Back, type Terminal } from "./terminal.ts";
 
-export function describe(skill: Skill) {
-  const agents = unique([...skill.agents, ...skill.targets.map((t) => t.agent)]);
-  return [
-    skill.name + " · " + skill.status,
-    ...(canRepair(skill) ? ["Press m to repair the missing commit."] : []),
-    agents.length ? "Agents · " + agents.join(", ") : "No detected agent placements",
-    skill.source ?? "Local skill · untracked",
-    skill.lock?.commit ?? "No recorded commit",
-    ...(skill.status === "tracked" && !skill.lock?.commit && !canRepair(skill)
-      ? ["Sync needs a recorded GitHub commit. Protect local edits before reimporting."]
-      : []),
-    ...(skill.lock?.ref
-      ? [
-          skill.lock.ref === skill.lock.commit
-            ? "Pinned to this revision"
-            : "Ref · " + skill.lock.ref,
-        ]
-      : []),
-    ...(skill.renamedFrom ? ["Published as " + skill.renamedFrom] : []),
-    "",
-    skill.description,
-    "",
-    skill.path,
-    ...skill.targets.map((t) => t.agent + " · " + t.mode + " · " + t.path),
-    ...(skill.status === "untracked"
-      ? [
-          "",
-          "To share your own skill, track it in a private GitHub repository and import the source on each Mac.",
-        ]
-      : []),
-  ];
-}
-
 async function pickAgents(ui: Terminal, inv: Inventory) {
   const supported = inv.allowed.filter((id) => id !== "eve");
   check(
@@ -268,6 +235,8 @@ export const quickHelp = [
   "  ↑↓ or j/k   Move   ·   g / G   First / last   ·   PgUp / PgDn   Page",
   "  /           Filter by name, source, status or agent",
   "  Enter       Inspect paths and descriptions",
+  "  ← / →       Switch details tabs (o Overview, p Paths, s Sync)",
+  "  Esc         Return to the skills list",
   "  p           Switch global / current project",
   "  a           Search skills.sh or enter a source",
   "  c / C       Check the selected skill / all skills",

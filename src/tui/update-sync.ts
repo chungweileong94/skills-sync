@@ -1,3 +1,5 @@
+import type { Inventory, Skill } from "../skills/inventory.ts";
+import { snapshot } from "../sync/inventory.ts";
 import { check, message } from "../common.ts";
 import { settings, type Peer } from "../config.ts";
 import type { UpdatedSkill } from "../skills/manage.ts";
@@ -180,4 +182,26 @@ export async function offerSync(ui: Terminal, skill: UpdatedSkill, summary: stri
     peers.filter((peer) => answer.selected.includes(peer.host)),
     skill,
   );
+}
+
+export async function pushInstalled(
+  ui: Terminal,
+  inv: Inventory,
+  skill: Skill,
+  selected: string[],
+) {
+  const { manifest, inv: current } = await ui.busy("Checking local revision", () => snapshot());
+  check(
+    inv.scope === "global" && inv.generation === current.generation,
+    "Inventory changed. Refresh and try again.",
+  );
+  const entry = manifest.skills.find((item) => item.name === skill.name);
+  check(entry?.pin, entry?.problem ?? "No verified GitHub revision.");
+  const saved = new Map((await settings()).peers.map((peer) => [peer.host, peer]));
+  const peers = selected.map((host) => {
+    const peer = saved.get(host);
+    check(peer, "Saved machines changed. Try again.");
+    return peer;
+  });
+  await push(ui, peers, { name: skill.name, ...entry.pin });
 }

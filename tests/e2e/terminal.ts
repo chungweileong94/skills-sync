@@ -41,6 +41,18 @@ export function terminal(machine: Machine, columns = 80) {
   async function press(key: string, expected: string) {
     buffer = "";
     proc.write(key);
+    // Overlays keep the workspace title and rows visible. Require its own
+    // shortcuts in the same redraw before driving that workspace again.
+    const footer = ["Installed", "No skills here", "no commit"].includes(expected)
+      ? "a add"
+      : ["Push ·", "Pull ·"].includes(expected)
+        ? "Space mark"
+        : undefined;
+    if (footer)
+      return wait(expected, () => {
+        const current = frame();
+        return current.includes(footer) ? current : "";
+      });
     return wait(expected);
   }
   async function finish() {

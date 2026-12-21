@@ -24,7 +24,7 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
     await tty.press("\r", "Press Esc to go back, then Space to select this skill.");
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press(" ", "1 selected");
     await tty.press("d", "Pull ·");
     await tty.wait("0 selected");
@@ -48,10 +48,14 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     await tty.press("\r", "Enter back");
     const details = await tty.waitFrame("Enter back   Esc back");
     expect(details).toContain("Already in sync.");
-    expect(details.split(one)).toHaveLength(2);
+    // The underlying comparison can also show the commit outside the dialog.
+    const start = details.indexOf("╭─ release-notes");
+    expect(start).toBeGreaterThan(0);
+    const dialog = details.slice(start, details.indexOf("╰", start));
+    expect(dialog.split(one)).toHaveLength(2);
     expect(details).not.toContain("Destination");
     expect(details).not.toContain("Space");
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press("\x1b", "Installed");
     desktop.install("release-notes", two);
     await tty.press("s", "Sync global skills");
@@ -92,7 +96,7 @@ test("refuses a stale push, then refuses edited source contents at review", asyn
     await tty.press("\r", "Sender files differ");
     await tty.wait("0 verified");
     expect(existsSync(desktop.file("release-notes"))).toBe(false);
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press("\x1b", "Installed");
     await tty.finish();
   } finally {
@@ -110,7 +114,7 @@ test("cancelling a verified preview or changing the destination cannot apply it"
     await tty.press("\r", "Push ·");
     await tty.press(" ", "1 selected");
     await tty.press("\r", "1 verified");
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     expect(existsSync(desktop.file("release-notes"))).toBe(false);
     await tty.press("\r", "1 verified");
     desktop.cli("agents", "claude-code");
@@ -153,7 +157,7 @@ test("denied Git access blocks the preview without falling back to a different r
     await tty.wait("Could not resolve the exact revision");
     expect(tty.text()).not.toContain(desktop.home);
     expect(existsSync(desktop.file("release-notes"))).toBe(false);
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press("\x1b", "Installed");
     await tty.finish();
   } finally {
@@ -193,7 +197,7 @@ test("a locally edited destination created by the stock CLI is protected before 
     await tty.press("\r", "0 verified");
     await tty.wait("Local edits");
     expect(readFileSync(desktop.file("release-notes"), "utf8")).toContain("desktop edit");
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press("\x1b", "Installed");
     await tty.finish();
   } finally {
@@ -237,7 +241,7 @@ test("renamed skills disclose the upstream name on review and show both identiti
     await tty.press("\r", "Different sources");
     await tty.wait("fixture/tools@release-notes");
     await tty.wait("fixture/tools@test-review");
-    await tty.press("\x1b", "Push ·");
+    await tty.press("\x1b", "Enter review");
     await tty.press("\x1b", "Installed");
     await tty.finish();
   } finally {
@@ -267,7 +271,7 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     const compact = await tty.waitFrame("q quit");
     expect(compact).toContain("Installed");
     expect(compact).toContain("Tab Macs");
-    expect(compact).not.toContain("MACHINES");
+    expect(compact).toContain("MACHINES");
     await tty.press("\t", "MACHINES");
     await tty.press("j", "desktop");
     await tty.press("\r", "Push ·");
@@ -339,17 +343,17 @@ test("paging accounts for machine and skill headers, target agents and details",
   try {
     await tty.wait("MACHINES");
     await tty.press("\t", "Enter choose");
-    await tty.press("\x1b[6~", "16/33");
+    await tty.press("\x1b[6~", "6/33");
     await tty.press("\x1b[5~", "1/33");
     await tty.press("j", "2/33");
     await tty.press("\r", "TARGET AGENTS");
     await tty.wait("1/30");
-    await tty.press("\x1b[6~", "12/30");
-    await tty.press("\x1b[6~", "23/30");
-    await tty.press("\x1b[5~", "12/30");
+    await tty.press("\x1b[6~", "9/30");
+    await tty.press("\x1b[6~", "17/30");
+    await tty.press("\x1b[5~", "9/30");
     await tty.press("\t", "2/33");
-    // 16 body rows minus the heading, separator, agent heading and one agent.
-    await tty.press("\x1b[6~", "14/33");
+    // Five machine rows stay visible above the skills list.
+    await tty.press("\x1b[6~", "7/33");
     await tty.press("\x1b[5~", "2/33");
     await tty.finish();
   } finally {

@@ -14,6 +14,8 @@ Press **a** to search [skills.sh](https://skills.sh) or enter a source such as `
 
 Skills Sync opens your global inventory by default. Run `skills-sync --project` in a project directory to start there instead.
 
+Press **Enter** on a skill to open its details. Use **←** and **→** or click a tab to switch between **Overview** (source and revision), **Paths** (agent installations), and **Sync** (send this skill to saved machines). On wider terminals, press **Enter** again in Overview or Paths to open the actions dialog. In Sync, select machines with **Space**, press **Enter** to review, then **y** to apply. **Esc** returns to the list.
+
 In terminals with mouse support, click a skill to inspect it, a machine to connect, or a checkbox row to toggle selection. You can also click footer shortcuts and scroll with the wheel. Press **y** on the keyboard to confirm changes.
 
 ## Keyboard shortcuts
@@ -75,7 +77,7 @@ Select machines with **Space** or **x** for all, then press **Enter** to review.
 ### Review and apply changes
 
 1. Press **Tab**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.
-2. Check **From**, **To**, and the receiving agents. Press **d** to switch between push and pull. Changing direction or machines clears your selection.
+2. Check **From**, **To**, and the receiving agents. In the split view, switch between Overview, Revisions, and Agents with **←** and **→**. Scroll the details with **J** and **K** or the mouse wheel. Press **d** to switch between push and pull. Changing direction or machines clears your selection.
 3. Press **Space** to mark individual skills. **x** toggles all visible installs and repairs. Select revision changes individually.
 4. Press **Enter** to verify the revisions and review the changes. Press **y** to apply or **Esc** to cancel.
 

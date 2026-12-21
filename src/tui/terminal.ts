@@ -1,3 +1,4 @@
+import type { Skill } from "../skills/inventory.ts";
 import type { Suspend } from "../skills/cli.ts";
 
 export type Tone = "green" | "yellow" | "cyan" | "red" | "magenta";
@@ -8,6 +9,7 @@ export type Item = {
   revisions?: [string, string];
   tag?: string;
   tone?: Tone;
+  skill?: Skill;
   details?: string[];
   selectable?: boolean;
 };
@@ -27,6 +29,9 @@ export type Menu = Base & {
   bulk?: string[];
   split?: boolean;
   machines?: Machines;
+  comparison?: boolean;
+  inventory?: boolean;
+  warnings?: string[];
 };
 export type Panel = Base & { kind: "text"; lines: string[]; shortcuts?: boolean };
 export type Prompt = Base & { kind: "prompt"; initial?: string; lines?: string[] };
@@ -42,13 +47,15 @@ export type Answer = {
 export class Quit extends Error {}
 export class Back extends Error {}
 
+type View = { id: number; scope: string; screen: Screen };
+
 export class Terminal {
   private listeners = new Set<() => void>();
   private active?: { resolve: (a: Answer) => void; reject: (e: Error) => void };
-  private current = {
+  private current: View & { background?: View } = {
     id: 0,
     scope: "",
-    screen: { kind: "busy", title: "Reading inventory" } as Screen,
+    screen: { kind: "busy", title: "Reading inventory" },
   };
   scope = "";
   suspend?: Suspend;
@@ -63,7 +70,21 @@ export class Terminal {
   };
   read = () => this.current;
   private show(screen: Screen) {
-    this.current = { id: this.current.id + 1, scope: this.scope, screen };
+    // Keep just the last workspace mounted. A new dialog replaces the previous
+    // one so a completed prompt or progress indicator never leaks through.
+    const { id, scope, screen: previous, background } = this.current;
+    const workspace = screen.kind === "menu" && (screen.inventory || screen.comparison);
+    this.current = {
+      id: id + 1,
+      scope: this.scope,
+      screen,
+      background: workspace
+        ? undefined
+        : previous.kind === "menu" && (previous.inventory || previous.comparison)
+          ? { id, scope, screen: previous }
+          : background,
+    };
+
     for (const fn of this.listeners) fn();
   }
   answer = (value: Answer) => {

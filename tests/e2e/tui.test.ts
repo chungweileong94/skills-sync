@@ -17,7 +17,7 @@ test("80×24 terminal drives search, preview, cancel, install, scope, filter, ch
     await tty.press("\r", "Choose agents");
     await tty.press("\r", "Install · release-notes");
     expect(existsSync(laptop.file("release-notes"))).toBe(false);
-    await tty.press("\x1b", "No skills here");
+    expect(await tty.press("\x1b", "q quit")).toContain("No skills here");
     await tty.press("a", "Add a skill");
     await tty.press("fixture/tools", "fixture/tools");
     await tty.press("\r", "Choose a skill");
@@ -26,7 +26,7 @@ test("80×24 terminal drives search, preview, cancel, install, scope, filter, ch
     await tty.press("y", "Installed · release-notes");
     expect(readFileSync(laptop.file("release-notes"), "utf8")).toContain("Revision one");
     expect(laptop.run(official, "list", "-g", "--json")).toContain("release-notes");
-    await tty.press("\r", "Installed");
+    await tty.press("\r", "Enter inspect");
     await tty.press("p", "Project ·");
     await tty.press("p", "Global");
     await tty.press("/", "Filter installed");
@@ -36,7 +36,7 @@ test("80×24 terminal drives search, preview, cancel, install, scope, filter, ch
     await tty.press("\r", "Skill details");
     await tty.press("\x1b", "Installed");
     await tty.press("c", "Check complete");
-    await tty.press("\r", "Installed");
+    await tty.press("\r", "Enter inspect");
     await tty.press("r", "Remove · release-notes");
     await tty.press("y", "Removed · release-notes");
     await tty.press("\r", "No skills here");
@@ -90,7 +90,9 @@ test("shortcuts stand out in the footer and keyboard help without coloring descr
     expect(colors()).toContain("\x1b[36mTab\x1b[39m Macs");
     expect(colors()).toContain("\x1b[36ma\x1b[39m add");
     await tty.press("?", "Inspect paths");
-    expect(colors()).toContain("\x1b[36mEnter\x1b[39m       Inspect paths");
+    expect(colors().split("\x1b[36mEnter\x1b[")[1]).toMatch(
+      /^(?:39|38;5;\d+)m       Inspect paths/,
+    );
     await tty.press("\x1b", "Installed");
     await tty.finish();
   } finally {

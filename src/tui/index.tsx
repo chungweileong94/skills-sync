@@ -2,9 +2,9 @@ import { hostname } from "node:os";
 import { render } from "ink";
 import { message } from "../common.ts";
 import { inventory, type Inventory } from "../skills/inventory.ts";
-import { canRepair } from "../skills/repair.ts";
+import { pushInstalled } from "./update-sync.ts";
 import { App } from "./layout.tsx";
-import { describe, manage, quickHelp } from "./manage.ts";
+import { manage, quickHelp } from "./manage.ts";
 import { machineList, sync } from "./sync.ts";
 import { Back, Quit, Terminal, type Item } from "./terminal.ts";
 
@@ -27,7 +27,7 @@ async function browse(ui: Terminal, initial: Inventory) {
       meta: s.source ?? "Local",
       tag: s.status === "tracked" ? (s.lock?.commit?.slice(0, 8) ?? "no commit") : s.status,
       tone: s.status === "tracked" && s.lock?.commit ? "green" : "yellow",
-      details: describe(s),
+      skill: s,
     }));
     try {
       // A broken sync configuration must not block local skill management.
@@ -38,7 +38,8 @@ async function browse(ui: Terminal, initial: Inventory) {
         kind: "menu",
         title: "Installed" + (query ? " / " + query : "") + (refreshed ? " · Refreshed" : ""),
         focus,
-        split: true,
+        inventory: true,
+        warnings: [...(inv.issue ? [inv.issue] : []), ...inv.warnings],
         items,
         note: inv.issue
           ? "Writes paused · " + inv.issue
@@ -58,7 +59,7 @@ async function browse(ui: Terminal, initial: Inventory) {
       refreshed = a.key === "R";
       focus = a.id;
       const skill = filtered.find((s) => s.name === focus);
-      let action = a.key;
+      const action = a.key;
       if (action === "esc") {
         query = "";
         continue;
@@ -93,20 +94,9 @@ async function browse(ui: Terminal, initial: Inventory) {
         focus = undefined;
         continue;
       }
-      if (action === "enter" && skill) {
-        const reply = await ui.ask({
-          kind: "text",
-          title: "Skill details",
-          lines: [...describe(skill), ...(inv.issue ? ["", inv.issue] : []), ...inv.warnings],
-          actions: canRepair(skill) ? "curfm" : "curf",
-          hint: canRepair(skill)
-            ? "m repair commit   c check   u update   r remove   Esc back"
-            : "c check   u update   r remove   f follow upstream   Esc back",
-        });
-        if (["esc", "enter"].includes(reply.key)) continue;
-        action = reply.key;
-      }
-      if (action === "s" || action === "machine") {
+      if (action === "push" && skill) {
+        await pushInstalled(ui, inv, skill, a.selected);
+      } else if (action === "s" || action === "machine") {
         if (inv.scope === "project") {
           await ui.notice("Global sync only", [
             "Press p to use global scope. Share project lockfiles through Git.",

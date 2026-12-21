@@ -150,7 +150,7 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
         machines: { ...machines, agents: session.to.agents },
         focus,
         selected,
-        split: true,
+        comparison: true,
         bulk: rows
           .filter((r) => r.action === "install" || r.action === "repair")
           .map((r) => r.name),
