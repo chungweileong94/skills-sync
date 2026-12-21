@@ -77,14 +77,15 @@ jobs:
           ref: main
           path: tap
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-      - run: node scripts/update-homebrew.mjs tap/Formula/skills-sync.rb
       - name: Publish formula
         working-directory: tap
         run: |
+          version=$(node -p "require('../package.json').version")
+          python3 scripts/update_skills_sync.py "$version"
           ruby -c Formula/skills-sync.rb
           git diff --check
           if git diff --quiet -- Formula/skills-sync.rb; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update Skills Sync to $(node -p "require('../package.json').version")" -- Formula/skills-sync.rb
+          git commit -m "Update Skills Sync to $version" -- Formula/skills-sync.rb
           git push origin HEAD:main
