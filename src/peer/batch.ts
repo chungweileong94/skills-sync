@@ -6,7 +6,7 @@ import { agentId } from "../config.ts";
 import { snapshot, hashSchema, names, nameSchema } from "../sync/inventory.ts";
 import { checkIncluded, requireSkill } from "../skills/inventory.ts";
 import { prepareChange, prepareBatch, prepareAdd, type Review } from "../skills/manage.ts";
-import { githubUrl, openSource } from "../skills/sources.ts";
+import { githubUrl, openSource, type Sources } from "../skills/sources.ts";
 
 export const addition = z.strictObject({
   name: nameSchema,
@@ -53,11 +53,11 @@ export class PeerBatch {
     token: string;
     signal?: AbortSignal;
   };
-  private sources = new Map<string, SkillSource>();
+  private sources = new Map<string, Promise<SkillSource>>();
   async prepare({ token, operation }: z.infer<typeof batchRequest>, signal?: AbortSignal) {
     await this.cancel();
     try {
-      const { inv, manifest } = await snapshot();
+      const { inv, manifest } = await snapshot(signal);
       check(token === manifest.token, "Inventory changed");
       if (operation.action === "install")
         check(
@@ -77,20 +77,24 @@ export class PeerBatch {
         operation.action === "install"
           ? operation.sources.map(({ repo, name, commit }) => ({
               name,
+              repo,
               prepare: async () => {
-                const source =
-                  this.sources.get(repo) ?? (await openSource(inv, githubUrl(repo), signal));
-                this.sources.set(repo, source);
+                let pending = this.sources.get(repo);
+                if (!pending) {
+                  pending = openSource(inv, githubUrl(repo), signal);
+                  this.sources.set(repo, pending);
+                }
+                const source = await pending;
                 check(source.source.commit === commit, "Source changed");
                 return prepareAdd(inv, source, name, operation.agents);
               },
             }))
           : operation.selected.map((name) => ({
               name,
-              prepare: () => {
+              prepare: (pool: Sources) => {
                 const skill = requireSkill(inv, name);
                 checkIncluded(inv, name, skill.renamedFrom);
-                return prepareChange(inv, skill, operation.action, signal);
+                return prepareChange(inv, skill, operation.action, signal, pool);
               },
             }));
       const { review, ready, placements } = await prepareBatch(inv, jobs, operation.action, signal);
@@ -114,7 +118,7 @@ export class PeerBatch {
       "Preview changed or expired",
     );
     try {
-      check((await snapshot()).manifest.token === p.token, "Destination changed");
+      check((await snapshot(p.signal)).manifest.token === p.token, "Destination changed");
       p.signal?.throwIfAborted();
       check(p.expires > Date.now(), "Preview expired");
       await p.review.apply();
@@ -129,6 +133,6 @@ export class PeerBatch {
     await p?.review.dispose();
     const handles = [...this.sources.values()];
     this.sources.clear();
-    await Promise.all(handles.map((s) => s.dispose()));
+    await Promise.allSettled(handles.map(async (s) => (await s).dispose()));
   }
 }

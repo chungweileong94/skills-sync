@@ -3,8 +3,8 @@ import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { app, type Machine } from "./machines.ts";
 
-export function terminal(machine: Machine, columns = 80) {
-  const proc = pty.spawn(process.execPath, [app], {
+export function terminal(machine: Pick<Machine, "cwd" | "env">, columns = 80, command?: string) {
+  const proc = pty.spawn(command ?? process.execPath, command ? [] : [app], {
     cwd: machine.cwd,
     env: machine.env,
     cols: columns,
@@ -22,7 +22,13 @@ export function terminal(machine: Machine, columns = 80) {
   proc.onData((chunk) => {
     buffer += chunk;
   });
-  const text = () => stripVTControlCharacters(buffer).replaceAll("\r", "");
+  function text() {
+    // PTYs can split an Ink redraw across reads. Respect the terminal's
+    // synchronized-output markers so assertions see complete frames.
+    const start = buffer.lastIndexOf("\x1b[?2026h");
+    const visible = start > buffer.lastIndexOf("\x1b[?2026l") ? buffer.slice(0, start) : buffer;
+    return stripVTControlCharacters(visible).replaceAll("\r", "");
+  }
   // A resize can deliver an older redraw after press() clears the buffer.
   // Ink prints the app header at the start of every full frame.
   function frame() {

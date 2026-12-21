@@ -1,6 +1,6 @@
 import { display } from "./machines.ts";
 import type { Inventory, Skill } from "../skills/inventory.ts";
-import { check, message } from "../common.ts";
+import { check, mapConcurrent, message } from "../common.ts";
 import { settings, type Peer } from "../config.ts";
 import type { SkillRevision } from "../skills/manage.ts";
 import { selectable, snapshot } from "../sync/inventory.ts";
@@ -77,17 +77,6 @@ async function preview(
   }
 }
 
-// Keep output in picker order even when peers finish out of order.
-async function acrossPeers<T, R>(items: T[], run: (item: T) => Promise<R>) {
-  const results: R[] = [];
-  const queue = items.entries();
-  async function worker() {
-    for (const [index, item] of queue) results[index] = await run(item);
-  }
-  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
-  return results;
-}
-
 async function applyTarget({ session, host, description }: Target) {
   if (!session) return { ok: false, line: host + " · Skipped · " + description };
   try {
@@ -111,7 +100,7 @@ async function syncSelected(
   let results;
   try {
     await ui.busy("Checking selected machines", async (signal) => {
-      targets = await acrossPeers(peers, (peer) => preview(peer, skill, operation, signal));
+      targets = await mapConcurrent(peers, (peer) => preview(peer, skill, operation, signal));
     });
     for (const target of targets) {
       if (target.session && target.expires !== undefined && target.expires <= Date.now()) {
@@ -150,7 +139,7 @@ async function syncSelected(
 
     results = await ui.busy(
       (removing ? "Removing " : "Pushing ") + skill.name,
-      () => acrossPeers(targets, applyTarget),
+      () => mapConcurrent(targets, applyTarget),
       false,
     );
   } finally {
@@ -229,7 +218,9 @@ export async function pushInstalled(
   skill: Skill,
   selected: string[],
 ) {
-  const { manifest, inv: current } = await ui.busy("Checking local revision", () => snapshot());
+  const { manifest, inv: current } = await ui.busy("Checking local revision", (signal) =>
+    snapshot(signal),
+  );
   check(
     inv.scope === "global" && inv.generation === current.generation,
     "Inventory changed. Refresh and try again.",

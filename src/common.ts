@@ -4,6 +4,46 @@ import { lstat, readFile } from "node:fs/promises";
 
 export const unique = <T>(values: readonly T[]) => Array.from(new Set(values));
 
+// Interleave repositories so all workers don't wait on the same checkout.
+function workQueue<T>(items: readonly T[], group?: (item: T) => string | undefined) {
+  if (!group) return items.entries();
+  const counts = new Map<string | undefined, number>();
+  const rounds: [number, T][][] = [];
+  for (const entry of items.entries()) {
+    const key = group(entry[1]);
+    const round = counts.get(key) ?? 0;
+    (rounds[round] ??= []).push(entry);
+    counts.set(key, round + 1);
+  }
+  return rounds.flat().values();
+}
+
+// Preserve input order and drain in-flight work before callers dispose shared sources.
+export async function mapConcurrent<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  group?: (item: T) => string | undefined,
+) {
+  const results: R[] = [];
+  const queue = workQueue(items, group);
+  let stopped = false;
+  async function worker() {
+    for (const [index, item] of queue) {
+      if (stopped) return;
+      try {
+        results[index] = await run(item);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+    }
+  }
+  const workers = Array.from({ length: Math.min(4, items.length) }, worker);
+  const failed = (await Promise.allSettled(workers)).find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+  return results;
+}
+
 export function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Error(reason);
 }

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { terminal } from "../tests/e2e/terminal.ts";
 
 const pnpm = process.env.npm_execpath;
 assert(pnpm && process.env.npm_config_user_agent?.startsWith("pnpm/"), "Run pnpm test:package.");
@@ -107,11 +108,23 @@ try {
   assert.match(run(root, command, "--help"), /Vercel skills/);
   assert.equal(run(root, command, "list", "--json"), "[]");
   assert.match(run(root, command, "doctor"), /Global · 0 skills/);
+  // Exercise the lazy-loaded UI from the installed package, including its sibling chunks.
+  const ui = terminal(
+    { cwd: root, env: { ...env, CI: undefined, TERM: "xterm-256color" } },
+    80,
+    alias,
+  );
+  try {
+    await ui.wait("q quit");
+    await ui.finish();
+  } finally {
+    ui.stop();
+  }
   pm("remove", "-g", pkg.name);
   assert(!existsSync(alias), "Uninstall left the ss alias installed");
   assert(!existsSync(command), "Uninstall left the command installed");
   console.info(
-    "Verified Git install, upgrade, inventory, doctor and uninstall in a temporary pnpm home.",
+    "Verified Git install, upgrade, alias, inventory, doctor, terminal UI and uninstall in a temporary pnpm home.",
   );
 } finally {
   rmSync(root, { recursive: true, force: true });

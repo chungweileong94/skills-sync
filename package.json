@@ -20,6 +20,7 @@
   },
   "scripts": {
     "build": "vp pack",
+    "benchmark": "vp pack && node scripts/test.ts --benchmark",
     "start": "node dist/skills-sync",
     "check": "vp check",
     "lint": "vp lint",

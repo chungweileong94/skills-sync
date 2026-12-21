@@ -244,7 +244,7 @@ export async function batch(
       inv,
       names.map((name) => ({
         name,
-        prepare: () => prepareChange(inv, requireSkill(inv, name), action, signal),
+        prepare: (pool) => prepareChange(inv, requireSkill(inv, name), action, signal, pool),
       })),
       action === "update" ? "Update" : "Remove",
       signal,

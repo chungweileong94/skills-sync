@@ -27,6 +27,8 @@ const button = (text: string, key: string, primary = false): Cell => ({
 const gap = cell("  ");
 const mark = (checked: boolean) => (checked ? "[×]" : "[ ]");
 export function matches(items: Item[], query: string) {
+  if (!query) return items;
+  const needle = query.toLowerCase();
   return items.filter(({ label, meta, tag, skill }) =>
     [
       label,
@@ -38,7 +40,7 @@ export function matches(items: Item[], query: string) {
     ]
       .join(" ")
       .toLowerCase()
-      .includes(query.toLowerCase()),
+      .includes(needle),
   );
 }
 
@@ -151,7 +153,8 @@ export function ledger(
         visible.findIndex((i) => i.id === menu.focus),
       )
     : cursor;
-  const all = visible.length > 0 && visible.every((s) => selected.includes(s.id));
+  const marked = new Set(selected);
+  const all = visible.length > 0 && visible.every((s) => marked.has(s.id));
   const query = menu.filtering ? input : (menu.query ?? "");
   const filter = menu.filtering ? "/ " + query + "▌" : query ? "/ " + query : "/ Filter";
   const choose = cell(
@@ -183,7 +186,7 @@ export function ledger(
 
   for (const [i, item] of visible.slice(start, start + page).entries()) {
     const active = start + i === index,
-      checked = selected.includes(item.id);
+      checked = marked.has(item.id);
 
     const missing = menu.absent?.(item.id) ?? [];
     const badge = missing.length

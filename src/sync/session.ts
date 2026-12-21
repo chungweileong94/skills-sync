@@ -27,14 +27,10 @@ export class SyncSession {
     const remote = new SshConnection(peer, signal);
     let second: SshConnection | undefined;
     try {
-      await remote.handshake();
-      if (other) {
-        second = new SshConnection(other, signal);
-        await second.handshake();
-      }
+      if (other) second = new SshConnection(other, signal);
       const [local, there] = await Promise.all([
-        second ? second.call({ type: "inventory" }) : snapshot().then((value) => value.manifest),
-        remote.call({ type: "inventory" }),
+        second ? second.initialInventory() : snapshot(signal).then((value) => value.manifest),
+        remote.initialInventory(),
       ]);
       signal.throwIfAborted();
       const session = new SyncSession(remote, local, there, signal);

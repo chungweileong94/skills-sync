@@ -24,7 +24,7 @@ export class RemovalPlan {
   }
   async prepare(name: string, token: string, signal?: AbortSignal) {
     await this.cancel();
-    const { inv, manifest } = await snapshot();
+    const { inv, manifest } = await snapshot(signal);
     check(manifest.token === token, "Destination changed");
     const pin = manifest.skills.find((entry) => entry.name === name)?.pin;
     check(pin, "No verified revision");
@@ -52,7 +52,7 @@ export class RemovalPlan {
     check(plan && plan.preview.id === id && plan.preview.name === name, "Unverified selection");
     this.pending = undefined;
     try {
-      check((await snapshot()).manifest.token === plan.token, "Destination changed");
+      check((await snapshot(signal)).manifest.token === plan.token, "Destination changed");
       signal?.throwIfAborted();
       check(plan.preview.expires > Date.now(), "Removal expired");
       await plan.review.apply();

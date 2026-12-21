@@ -8,9 +8,14 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), "skills-sync-suite-")));
 try {
   const tmp = join(root, "tmp");
   mkdirSync(tmp);
+  const benchmark = process.argv[2] === "--benchmark";
   process.exitCode = await foreground(
-    fileURLToPath(new URL("../node_modules/.bin/vp", import.meta.url)),
-    ["test", "run", ...process.argv.slice(2)],
+    benchmark
+      ? process.execPath
+      : fileURLToPath(new URL("../node_modules/.bin/vp", import.meta.url)),
+    benchmark
+      ? ["tests/benchmark.ts", ...process.argv.slice(3)]
+      : ["test", "run", ...process.argv.slice(2)],
     {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
 

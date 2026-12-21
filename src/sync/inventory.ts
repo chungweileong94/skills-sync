@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { check, commitPattern, fingerprint, namePattern, slugPattern, unique } from "../common.ts";
+import {
+  check,
+  commitPattern,
+  fingerprint,
+  mapConcurrent,
+  namePattern,
+  slugPattern,
+  unique,
+} from "../common.ts";
 import { agentId, settings } from "../config.ts";
 import { inspect } from "../skills/content.ts";
 import {
@@ -106,14 +114,20 @@ async function summarize(
   }
 }
 
-export async function snapshot() {
+export async function snapshot(signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const inv = await inventory("global");
   writable(inv);
   const agents = configuredAgents(inv, (await settings()).agents);
-  const items = [];
-  // Read one bounded tree at a time. Do not serialize paths, lock contents or frontmatter.
-  for (const skill of inv.skills)
-    if (namePattern.test(skill.name)) items.push(await summarize(inv, skill, agents));
+  // Completion order must never affect the token or expose paths and lock contents.
+  const items = await mapConcurrent(
+    inv.skills.filter((skill) => namePattern.test(skill.name)),
+    (skill) => {
+      signal?.throwIfAborted();
+      return summarize(inv, skill, agents);
+    },
+  );
+  signal?.throwIfAborted();
   const manifest = manifestSchema.parse({
     token: fingerprint([inv.generation, agents, items]),
     agents,

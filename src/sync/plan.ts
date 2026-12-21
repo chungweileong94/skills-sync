@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { check, message } from "../common.ts";
+import { check, mapConcurrent, message } from "../common.ts";
 import { inspect, type Footprint } from "../skills/content.ts";
 import {
   effectivePaths,
@@ -97,56 +97,62 @@ export class Destination {
         : (cancellation ?? this.signal);
     signal?.throwIfAborted();
     await this.cancel();
-    const { inv, manifest } = await snapshot();
+    const { inv, manifest } = await snapshot(signal);
     check(manifest.token === token, "Destination changed. Compare again.");
     const rows = selectedRows(from, manifest, selected);
     const pool = new Sources(inv, signal);
     const steps = new Map<string, Step>();
-    const output: SyncReview["rows"] = [];
     try {
-      for (const row of rows) {
-        signal?.throwIfAborted();
-        const { name } = row;
-        check(row.from?.pin, "Missing source revision.");
-        const { repo, original, commit, digest } = row.from.pin;
-        const agents = manifest.agents;
-        const targets = effectivePaths(inv, name, agents);
-        const old = findSkill(inv, name);
-        try {
-          if (row.to?.missingCommit) {
-            const skill = requireSkill(inv, name);
-            const { before } = await inspectRepair(inv, skill);
-            check(before.digest === digest, "Local edits");
-            await matchingCommit(inv, skill, digest, commit, signal);
-            steps.set(name, { kind: "commit", commit, digest, before });
-            output.push({ name });
-            continue;
-          }
-          const before = await inspect(inv, name, old, targets);
-          if (old) {
-            check(
-              before.copies.every((p) => targets.includes(p)),
-              "Agent preferences omit existing copies",
-            );
-            await verifyOriginal(inv, old, before, pool);
-          }
-          const source = await pool.pinned(repo, commit);
-          const op = { name, original, agents, digest, source };
-          if ((await stage(inv, source, op)) !== digest) {
-            output.push({
-              name,
-              problem: "Sender files differ from the pinned source. Review local edits.",
-            });
-            continue;
-          }
-          steps.set(name, { kind: "install", op, before, commit });
-          const readers = otherReaders(inv, agents, old);
-          output.push({ name, ...(readers.length ? { readers } : {}) });
-        } catch (e) {
+      const output = await mapConcurrent(
+        rows,
+        async (row) => {
           signal?.throwIfAborted();
-          output.push({ name, problem: reason(e) });
-        }
-      }
+          const { name } = row;
+          check(row.from?.pin, "Missing source revision.");
+          const { repo, original, commit, digest } = row.from.pin;
+          const agents = manifest.agents;
+          const targets = effectivePaths(inv, name, agents);
+          const old = findSkill(inv, name);
+          try {
+            if (row.to?.missingCommit) {
+              const skill = requireSkill(inv, name);
+              const { before } = await inspectRepair(inv, skill);
+              check(before.digest === digest, "Local edits");
+              await matchingCommit(inv, skill, digest, commit, signal, pool);
+              steps.set(name, { kind: "commit", commit, digest, before });
+              return { name };
+            }
+            const before = await inspect(inv, name, old, targets);
+            if (old) {
+              check(
+                before.copies.every((p) => targets.includes(p)),
+                "Agent preferences omit existing copies",
+              );
+              await verifyOriginal(inv, old, before, pool);
+            }
+            const source = await pool.pinned(repo, commit);
+            const op = { name, original, agents, digest, source };
+            if ((await stage(inv, source, op)) !== digest)
+              return {
+                name,
+                problem: "Sender files differ from the pinned source. Review local edits.",
+              };
+            const readers = otherReaders(inv, agents, old);
+            steps.set(name, { kind: "install", op, before, commit });
+            return { name, ...(readers.length ? { readers } : {}) };
+          } catch (e) {
+            signal?.throwIfAborted();
+            return { name, problem: reason(e) };
+          }
+        },
+        (row) => row.from?.pin?.repo,
+      );
+      // Only successful installs need their checkout while the user reviews the plan.
+      await pool.dispose(
+        new Set(
+          [...steps.values()].flatMap((step) => (step.kind === "install" ? [step.op.source] : [])),
+        ),
+      );
       signal?.throwIfAborted();
       const lifetime = 5 * 60_000;
       const review = {
@@ -179,7 +185,7 @@ export class Destination {
     clearTimeout(pending.timer);
     try {
       return await serialize(async () => {
-        const { manifest, inv } = await snapshot();
+        const { manifest, inv } = await snapshot(this.signal);
         check(manifest.token === pending.token, "Destination changed after review. Compare again.");
         const results: Results = [];
         let current = inv;

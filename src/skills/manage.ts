@@ -3,6 +3,7 @@ import { getSupportedAgents, removeSkills, type SkillSource } from "skills";
 import {
   check,
   fingerprint,
+  mapConcurrent,
   message as reason,
   literalName,
   slugPattern,
@@ -59,7 +60,11 @@ type Change = {
   prospective: string[];
 };
 
-type Work = (suspend?: Suspend, record?: (after: Inventory) => void) => Promise<ReviewResult>;
+type Work = (options: {
+  suspend?: Suspend;
+  record?: (after: Inventory) => void;
+  pool: Sources;
+}) => Promise<ReviewResult>;
 type Prepared = Review & {
   changes: Change[];
   run: Work;
@@ -67,7 +72,7 @@ type Prepared = Review & {
 };
 
 async function recheck(now: Inventory, changes: Change[]) {
-  for (const change of changes) {
+  await mapConcurrent(changes, async (change) => {
     const current = await inspect(
       now,
       change.name,
@@ -75,7 +80,7 @@ async function recheck(now: Inventory, changes: Change[]) {
       change.prospective,
     );
     check(current.stamp === change.before.stamp, "Files changed since review: " + change.name);
-  }
+  });
 }
 
 function review(
@@ -108,7 +113,8 @@ function review(
           inv,
           title,
           changes.map((c) => c.before),
-          () => work(suspend),
+          // Post-write checks share only exact revisions fetched during this apply.
+          () => withSources(now, (pool) => work({ suspend, pool })),
         );
       });
     },
@@ -178,7 +184,7 @@ export async function prepareAdd(
       "Review the source before trusting it. The API does not prompt for audits.",
     ],
     [{ name, before, prospective }],
-    async (_, record) => {
+    async ({ record }) => {
       const next = await installPrepared(inv, op);
       record?.(next);
       return (replace ? "Following upstream · " : "Installed · ") + name;
@@ -189,18 +195,28 @@ export async function prepareAdd(
   return prepared;
 }
 
-async function verifyCurrent(
+async function withSources<T>(
   inv: Inventory,
-  skill: Skill,
-  before: Footprint,
+  work: (pool: Sources) => Promise<T>,
   signal?: AbortSignal,
 ) {
   const pool = new Sources(inv, signal);
   try {
-    await verifyOriginal(inv, skill, before, pool);
+    return await work(pool);
   } finally {
     await pool.dispose();
   }
+}
+
+function verifyCurrent(
+  inv: Inventory,
+  skill: Skill,
+  before: Footprint,
+  pool?: Sources,
+  signal?: AbortSignal,
+) {
+  const verify = (sources: Sources) => verifyOriginal(inv, skill, before, sources);
+  return pool ? verify(pool) : withSources(inv, verify, signal);
 }
 
 function placementAgents(inv: Inventory, skill: Skill) {
@@ -338,6 +354,7 @@ export async function prepareChange(
   skill: Skill,
   action: "remove" | "update",
   signal?: AbortSignal,
+  pool?: Sources,
 ): Promise<Prepared> {
   writable(inv);
   const name = literalName(skill.name);
@@ -347,7 +364,7 @@ export async function prepareChange(
   const prospective = possibleChanges(inv, name, agents, action);
   const before = await inspect(inv, name, skill, prospective);
   const selector = action === "update" ? updateSelector(inv, skill) : undefined;
-  await verifyCurrent(inv, skill, before, signal);
+  await verifyCurrent(inv, skill, before, pool, signal);
   const placements = unique([...agents, ...skill.agents]);
   const title = (action === "remove" ? "Remove" : "Update") + " · " + name;
   const details = [
@@ -367,7 +384,7 @@ export async function prepareChange(
     title,
     details,
     [{ name, before, prospective }],
-    async (suspend, record) => {
+    async ({ suspend, record, pool: applied }) => {
       if (action === "remove") {
         const result = await removeSkills([name], {
           cwd: inv.cwd,
@@ -415,7 +432,7 @@ export async function prepareChange(
       );
       if (state.stamp === before.stamp) return "No change · " + name + "\n" + result.output;
       if (updated.lock?.commit && ["github", "gitlab", "git"].includes(updated.lock.sourceType))
-        await verifyCurrent(next, updated, state);
+        await verifyOriginal(next, updated, state, applied);
       await remember(next, updated, state);
       const message = "Updated · " + name + "\n" + result.output;
       if (
@@ -471,28 +488,33 @@ export async function prepareRestore(inv: Inventory, targets: string[], signal?:
   const agents = configuredAgents(inv, targets);
   check(!agents.includes("eve"), "Use the stock CLI for Eve flat files and subagents.");
   const args = ["install", "--frozen-lockfile", "--agent", ...agents];
-  const changes: Change[] = [];
-  const pool = new Sources(inv, signal);
-  try {
-    for (const skill of inv.skills) {
-      signal?.throwIfAborted();
-      if (skill.status === "untracked") continue;
-      checkLayout(inv, skill);
-      checkIncluded(inv, skill.name, skill.renamedFrom);
-      check(
-        skill.lock?.sourceType !== "node_modules",
-        "This lock includes npm-declared skills. Review them with the stock skills install command.",
-      );
-      check(skill.status !== "modified", "Local edits in " + skill.name + ". Restore cancelled.");
-      const name = literalName(skill.name);
-      const prospective = effectivePaths(inv, name, agents, "symlink");
-      const before = await inspect(inv, name, skill, prospective);
-      if (skill.status === "tracked") await verifyOriginal(inv, skill, before, pool);
-      changes.push({ name, before, prospective });
-    }
-  } finally {
-    await pool.dispose();
-  }
+  const changes = await withSources(
+    inv,
+    (pool) =>
+      mapConcurrent(
+        inv.skills.filter((s) => s.status !== "untracked"),
+        async (skill) => {
+          signal?.throwIfAborted();
+          checkLayout(inv, skill);
+          checkIncluded(inv, skill.name, skill.renamedFrom);
+          check(
+            skill.lock?.sourceType !== "node_modules",
+            "This lock includes npm-declared skills. Review them with the stock skills install command.",
+          );
+          check(
+            skill.status !== "modified",
+            "Local edits in " + skill.name + ". Restore cancelled.",
+          );
+          const name = literalName(skill.name);
+          const prospective = effectivePaths(inv, name, agents, "symlink");
+          const before = await inspect(inv, name, skill, prospective);
+          if (skill.status === "tracked") await verifyOriginal(inv, skill, before, pool);
+          return { name, before, prospective };
+        },
+        (skill) => skill.source,
+      ),
+    signal,
+  );
   check(changes.length, "No project skills are recorded in the lockfile.");
   const preview = await runCli(inv, [...args, "--dry-run"], { signal });
   check(preview.status === 0, preview.output || "Unable to preview project restore");
@@ -511,7 +533,7 @@ export async function prepareRestore(inv: Inventory, targets: string[], signal?:
       const next = await inventory("project", inv.cwd);
       writable(next);
       check(next.lockDigest === inv.lockDigest, "The project lock changed during restore.");
-      for (const { name } of changes) {
+      await mapConcurrent(changes, async ({ name }) => {
         const installed = requireSkill(next, name);
         check(installed.status === "tracked", "Could not verify " + name);
         const state = await inspect(next, name, installed);
@@ -520,7 +542,7 @@ export async function prepareRestore(inv: Inventory, targets: string[], signal?:
             state.paths.includes(join(agentRoot(inv, agent), name)),
             "Could not verify " + agent + " placement for " + name,
           );
-      }
+      });
       return "Project restored\n" + result.output;
     },
   );
@@ -530,7 +552,7 @@ export async function prepareRestore(inv: Inventory, targets: string[], signal?:
 // independent reviews would invalidate every review after the first lock edit.
 export async function prepareBatch(
   inv: Inventory,
-  jobs: { name: string; prepare: () => Promise<Prepared> }[],
+  jobs: { name: string; repo?: string; prepare: (pool: Sources) => Promise<Prepared> }[],
   title: string,
   signal?: AbortSignal,
 ) {
@@ -542,20 +564,37 @@ export async function prepareBatch(
     const name = job.name.toLowerCase();
     check(!names.has(name), "Duplicate skill · " + job.name);
     names.add(name);
-    try {
-      ready.push(await job.prepare());
-    } catch (error) {
-      signal?.throwIfAborted();
-      skipped.push("Skipped · " + job.name + " · " + reason(error));
-    }
   }
+  const parts = await withSources(
+    inv,
+    (pool) =>
+      mapConcurrent(
+        jobs,
+        async (job) => {
+          signal?.throwIfAborted();
+          try {
+            return await job.prepare(pool);
+          } catch (error) {
+            signal?.throwIfAborted();
+            return "Skipped · " + job.name + " · " + reason(error);
+          }
+        },
+        (job) => job.repo ?? inv.guards.get(job.name)?.source,
+      ),
+    signal,
+  );
+  for (const part of parts) {
+    if (typeof part === "string") skipped.push(part);
+    else ready.push(part);
+  }
+  signal?.throwIfAborted();
   check(ready.length, skipped.join("\n") || "No installed skills.");
   const combined = review(
     inv,
     title + " · " + ready.length,
     [...skipped, ...ready.flatMap((part) => ["", part.title, ...part.details])],
     ready.flatMap((part) => part.changes),
-    async () => {
+    async ({ pool }) => {
       let expected = inv.generation;
       const results: string[] = [];
       for (const part of ready) {
@@ -582,12 +621,15 @@ export async function prepareBatch(
                 .filter((s) => s.lock && !part.changes.some((c) => c.name === s.name))
                 .map((s) => [s.name, s.lock, state.guards.get(s.name)]),
             ]);
-          const result = await part.run(undefined, (next) => {
-            check(
-              unchanged(now) === unchanged(next),
-              "Other lock entries or settings changed during batch.",
-            );
-            expected = next.generation;
+          const result = await part.run({
+            pool,
+            record: (next) => {
+              check(
+                unchanged(now) === unchanged(next),
+                "Other lock entries or settings changed during batch.",
+              );
+              expected = next.generation;
+            },
           });
           results.push(
             (typeof result === "string" ? result : result.message).split("\n")[0] ?? part.title,

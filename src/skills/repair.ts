@@ -84,6 +84,7 @@ export async function matchingCommit(
   digest: string,
   requested: string,
   signal?: AbortSignal,
+  pool?: Sources,
 ) {
   const { entry } = await readRepairLock(inv, skill);
   const repo = entry.source;
@@ -117,7 +118,7 @@ export async function matchingCommit(
     }
   }
   signal?.throwIfAborted();
-  const sources = new Sources(inv, signal);
+  const sources = pool ?? new Sources(inv, signal);
   try {
     // Reopen by SHA exactly as sync will, even when the branch has moved.
     const source = await sources.pinned(repo, commit);
@@ -134,7 +135,7 @@ export async function matchingCommit(
     );
     return commit;
   } finally {
-    await sources.dispose();
+    if (!pool) await sources.dispose();
   }
 }
 

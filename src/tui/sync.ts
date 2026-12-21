@@ -1,14 +1,13 @@
 import { display, label } from "./machines.ts";
 import { hostname } from "node:os";
 import { check, message } from "../common.ts";
-import { hostSchema, saveSettings, settings, type Peer } from "../config.ts";
+import { hostSchema, saveSettings, settings, type Peer, type Settings } from "../config.ts";
 import { selectable, type Row, type Pin } from "../sync/inventory.ts";
 import { SyncSession, type Direction } from "../sync/session.ts";
 import { Back, Quit, type Item, type Machines, type Terminal } from "./terminal.ts";
 
 // Empty string (local) and '+' (add) cannot be SSH aliases.
-export async function machineList(active = ""): Promise<Machines> {
-  const config = await settings();
+export function machineList(config: Settings, active = ""): Machines {
   const peers = config.peers.map((p) => p.host);
   if (active && !peers.includes(active)) peers.push(active);
   return {
@@ -152,7 +151,7 @@ async function comparePeer(
   marked: string[],
   other?: Peer,
 ) {
-  const machines = await machineList(peer.host);
+  const machines = machineList(await settings(), peer.host);
   const session = await ui.busy(
     "Connecting to " + peer.host,
     (signal) => SyncSession.connect(peer, signal, other),

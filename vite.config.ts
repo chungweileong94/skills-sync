@@ -8,7 +8,7 @@ export default defineConfig({
     target: "node22.20",
     format: ["esm"],
     dts: false,
-    outputOptions: { entryFileNames: "skills-sync", codeSplitting: false },
+    outputOptions: { entryFileNames: "skills-sync" },
   },
   fmt: {
     ignorePatterns: ["dist/**", "PLAN.md", "pnpm-lock.yaml"],

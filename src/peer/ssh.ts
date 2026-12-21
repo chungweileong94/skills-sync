@@ -151,6 +151,11 @@ export class SshConnection {
     return info;
   }
 
+  async initialInventory() {
+    await this.handshake();
+    return this.call({ type: "inventory" });
+  }
+
   close() {
     if (this.closed) return;
     this.closed = true;

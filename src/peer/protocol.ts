@@ -116,7 +116,7 @@ export class Service {
       case "applyBatch":
         return this.batch.apply(req.id, req.selected);
       case "inventory":
-        return (await snapshot()).manifest;
+        return (await snapshot(this.signal)).manifest;
       case "planRemoval":
         await this.destination.cancel();
         return this.removal.prepare(req.name, req.token, this.signal);

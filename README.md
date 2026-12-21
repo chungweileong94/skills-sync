@@ -130,3 +130,5 @@ pnpm test
 ```
 
 Tests use disposable home directories and a local SSH server over pipes. Run `pnpm run test:package` to test installation, upgrade, and removal in an isolated pnpm environment.
+
+Run `pnpm benchmark` to measure CLI startup, inventory scans, update reviews, and sync previews using 40 skills across eight local Git repositories. Pass a skill count and repository count to change the workload, for example `pnpm benchmark 100 10`. A separate test times a complete review and update of up to 10 skills from one repository. The benchmark reports median times and verifies the results. All installs and updates run in a temporary home with local Git fixtures.

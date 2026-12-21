@@ -86,8 +86,7 @@ async function browse(ui: Terminal, initial: Inventory, cache: Inventories) {
     const items = filtering ? all : matches(all, query);
     try {
       // A broken sync configuration must not block local skill management.
-      const machines =
-        inv.scope === "global" ? await machineList(active).catch(() => undefined) : undefined;
+      const machines = config && machineList(config, active);
       const a = await ui.ask({
         machines,
         kind: "menu",
@@ -125,7 +124,8 @@ async function browse(ui: Terminal, initial: Inventory, cache: Inventories) {
         filtering = false;
         if (a.key === "enter") {
           query = a.text ?? "";
-          if (!matches(all, query).some((i) => i.id === focus)) focus = matches(all, query)[0]?.id;
+          const found = matches(all, query);
+          if (!found.some((i) => i.id === focus)) focus = found[0]?.id;
         }
         continue;
       }
@@ -271,6 +271,7 @@ export async function runTui(initial: Inventory) {
   const cache = new Inventories(ui.redraw);
   const app = render(<App ui={ui} />, {
     alternateScreen: true,
+    maxFps: 60,
     exitOnCtrlC: false,
     interactive: true,
   });

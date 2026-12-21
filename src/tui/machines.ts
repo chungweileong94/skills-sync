@@ -99,8 +99,7 @@ export class Inventories {
     const result = (async () => {
       const connection = new SshConnection(peer, controller.signal);
       try {
-        await connection.handshake();
-        return await connection.call({ type: "inventory" });
+        return await connection.initialInventory();
       } finally {
         connection.close();
       }

@@ -153,10 +153,16 @@ export class Sources {
     );
     return source;
   }
-  async dispose() {
-    const handles = [...this.handles.values()];
+  async dispose(keep?: ReadonlySet<SkillSource>) {
+    const handles = [...this.handles];
     this.handles.clear();
-    await Promise.allSettled(handles.map(async (p) => (await p).dispose()));
+    await Promise.allSettled(
+      handles.map(async ([key, pending]) => {
+        const source = await pending;
+        if (keep?.has(source)) this.handles.set(key, pending);
+        else await source.dispose();
+      }),
+    );
   }
 }
 

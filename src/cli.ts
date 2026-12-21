@@ -2,37 +2,34 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { version } from "skills";
 import { check, clean, message, unique } from "./common.ts";
-import { configPath, hostSchema, saveSettings, settings, stateDir, type Peer } from "./config.ts";
-import { hello, serve } from "./peer/protocol.ts";
-import { installLauncher, SshConnection } from "./peer/ssh.ts";
-import { checkUpdates } from "./skills/cli.ts";
-import { configuredAgents, inventory } from "./skills/inventory.ts";
-import { SyncSession } from "./sync/session.ts";
+import type { Peer } from "./config.ts";
 
-const appVersion = (
-  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-    version: string;
-  }
-).version;
-const usage = [
-  "skills-sync  " + appVersion + "   ·   Vercel skills " + version,
-  "",
-  "  skills-sync [--project]                 Open the terminal interface",
-  "  skills-sync list [--project] [--json]   List local skills",
-  "  skills-sync check [name] [--project]    Check for updates",
-  "  skills-sync agents [id ... | --reset]   Show or choose global sync agents",
-  "  skills-sync peers                       List saved SSH aliases",
-  "  skills-sync peers add <host> [--launcher]",
-  "  skills-sync peers remove <host>",
-  "  skills-sync compare <host> [--pull] [--json]   Compare without writing",
-  "  skills-sync doctor [host]               Check local or remote prerequisites",
-  "  skills-sync setup-peer                  Create or refresh the local SSH launcher",
-  "",
-  "Alias: ss (for example, ss doctor)",
-  "Use a verified SSH alias or user@host. Press ? in the app for shortcuts.",
-].join("\n");
+function packageVersion(url: URL) {
+  return (JSON.parse(readFileSync(url, "utf8")) as { version: string }).version;
+}
+const appVersion = packageVersion(new URL("../package.json", import.meta.url));
+const usage = () =>
+  [
+    "skills-sync  " +
+      appVersion +
+      "   ·   Vercel skills " +
+      packageVersion(new URL(import.meta.resolve("skills/package.json"))),
+    "",
+    "  skills-sync [--project]                 Open the terminal interface",
+    "  skills-sync list [--project] [--json]   List local skills",
+    "  skills-sync check [name] [--project]    Check for updates",
+    "  skills-sync agents [id ... | --reset]   Show or choose global sync agents",
+    "  skills-sync peers                       List saved SSH aliases",
+    "  skills-sync peers add <host> [--launcher]",
+    "  skills-sync peers remove <host>",
+    "  skills-sync compare <host> [--pull] [--json]   Compare without writing",
+    "  skills-sync doctor [host]               Check local or remote prerequisites",
+    "  skills-sync setup-peer                  Create or refresh the local SSH launcher",
+    "",
+    "Alias: ss (for example, ss doctor)",
+    "Use a verified SSH alias or user@host. Press ? in the app for shortcuts.",
+  ].join("\n");
 
 function savedPeer(peers: Peer[], name?: string) {
   const peer = peers.find((p) => p.host === name);
@@ -55,7 +52,7 @@ async function main() {
     allowPositionals: true,
   });
   const [command, ...args] = positionals;
-  if (values.help || command === "help") return console.info(usage);
+  if (values.help || command === "help") return console.info(usage());
   if (values.version) return console.info(appVersion);
   const allowedFlags = new Map<string, string[]>([
     ["tui", ["project"]],
@@ -70,6 +67,7 @@ async function main() {
   for (const flag of Object.keys(values))
     check(supported?.includes(flag), "Unexpected --" + flag + " here. Use skills-sync --help.");
   if (command === "peer" && values.stdio && !args.length) {
+    const { serve } = await import("./peer/protocol.ts");
     const controller = new AbortController();
     const stop = () => {
       controller.abort();
@@ -92,11 +90,15 @@ async function main() {
       process.stdin.isTTY && process.stdout.isTTY,
       "An interactive terminal is required. Use skills-sync list or --help.",
     );
-    const { runTui } = await import("./tui/index.tsx");
-    await runTui(await inventory(scope));
+    const [initial, { runTui }] = await Promise.all([
+      import("./skills/inventory.ts").then(({ inventory }) => inventory(scope)),
+      import("./tui/index.tsx"),
+    ]);
+    await runTui(initial);
     return;
   }
   if (command === "list" && !args.length) {
+    const { inventory } = await import("./skills/inventory.ts");
     const inv = await inventory(scope);
     if (inv.issue) {
       console.error("Writes paused · " + inv.issue);
@@ -119,15 +121,19 @@ async function main() {
     return;
   }
   if (command === "check" && args.length <= 1) {
-    const result = await checkUpdates(await inventory(scope), args[0]);
+    const { context } = await import("./skills/inventory.ts");
+    const { checkUpdates } = await import("./skills/cli.ts");
+    const result = await checkUpdates(await context(scope), args[0]);
     console.info(result.output);
     process.exitCode = result.status;
     return;
   }
   if (command === "setup-peer" && !args.length) {
+    const { installLauncher } = await import("./peer/ssh.ts");
     console.info("SSH launcher · " + (await installLauncher(fileURLToPath(import.meta.url))));
     return;
   }
+  const { configPath, hostSchema, saveSettings, settings, stateDir } = await import("./config.ts");
   const config = await settings();
   if (command === "peers") {
     if (!args.length) {
@@ -153,7 +159,8 @@ async function main() {
     return;
   }
   if (command === "agents") {
-    const inv = await inventory("global");
+    const { configuredAgents, context } = await import("./skills/inventory.ts");
+    const inv = await context("global");
     if (args.length || values.reset) {
       check(!values.reset || !args.length, "Use --reset by itself.");
       config.agents = values.reset ? [] : configuredAgents(inv, unique(args));
@@ -164,6 +171,8 @@ async function main() {
     return;
   }
   if (command === "doctor" && args.length <= 1) {
+    const { configuredAgents, inventory } = await import("./skills/inventory.ts");
+    const { hello } = await import("./peer/protocol.ts");
     const local = hello();
     console.info(
       "Skills Sync " +
@@ -185,6 +194,7 @@ async function main() {
         configuredAgents(inv, config.agents).join(", "),
     );
     if (args[0]) {
+      const { SshConnection } = await import("./peer/ssh.ts");
       const ssh = new SshConnection(savedPeer(config.peers, args[0]));
       try {
         const remote = await ssh.handshake();
@@ -210,6 +220,7 @@ async function main() {
     return;
   }
   if (command === "compare" && args.length === 1) {
+    const { SyncSession } = await import("./sync/session.ts");
     const session = await SyncSession.connect(
       savedPeer(config.peers, args[0]),
       new AbortController().signal,

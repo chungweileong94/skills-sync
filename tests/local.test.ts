@@ -1,5 +1,15 @@
 import { expect, test, beforeAll } from "vite-plus/test";
-import { appendFile, mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  chmod,
+  link,
+  mkdir,
+  readFile,
+  stat,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -97,10 +107,47 @@ test("digest covers executable bits and refuses links inside a skill", async () 
   const script = join(dir, "script");
   await writeFile(script, "exit 0", { mode: 0o600 });
   const before = await treeDigest(dir);
-  const { chmod } = await import("node:fs/promises");
   await chmod(script, 0o700);
   expect(await treeDigest(dir)).not.toBe(before);
   await symlink(join(dir, "SKILL.md"), join(dir, "alias"));
+  await expect(treeDigest(dir)).rejects.toThrow(/links/);
+});
+
+test("parallel reads and streamed files preserve the original byte-ordered digest", async () => {
+  const dir = sandbox();
+  for (const name of [
+    "SKILL.md",
+    "README.md",
+    "z",
+    "a-1",
+    "0",
+    "zero",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "file.name",
+    "Ωmega",
+  ])
+    await writeFile(join(dir, name), name === "zero" ? "" : name);
+  await mkdir(join(dir, "a"));
+  const run = join(dir, "a", "run");
+  await writeFile(run, "echo hello");
+  await chmod(run, 0o755);
+  const data = join(dir, "a", "data.bin");
+  await writeFile(data, Buffer.alloc(512 * 1024 + 17, 0xa5));
+  // Captured with the original sequential implementation, including the empty file.
+  const digest = "61769e228631dd7c4d8dd1fb0fceeeb476e11b816111f97ab4f62dbc00767442";
+  expect(await treeDigest(dir)).toBe(digest);
+  await appendFile(data, "modified");
+  expect(await treeDigest(dir)).not.toBe(digest);
+  await truncate(data, 128 * 1024 * 1024 + 1);
+  await expect(treeDigest(dir)).rejects.toThrow(/128 MiB/);
+  await truncate(data, 0);
+  await link(run, join(dir, "also-run"));
   await expect(treeDigest(dir)).rejects.toThrow(/links/);
 });
 

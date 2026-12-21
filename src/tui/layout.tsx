@@ -15,7 +15,7 @@ import {
 import { crop, shorten, wrap } from "./text.ts";
 import { canRepair } from "../skills/repair.ts";
 import { SkillPane, openTab, skillPage, tabAt, tabs, type Inspection } from "./inspector.tsx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import stringWidth from "string-width";
 import { clean } from "../common.ts";
@@ -207,9 +207,13 @@ function Waiting({ screen }: WaitingProps) {
 }
 
 function toggleSelection(marked: string[], ids: string[]) {
-  return ids.every((id) => marked.includes(id))
-    ? marked.filter((id) => !ids.includes(id))
-    : [...new Set([...marked, ...ids])];
+  const next = new Set(marked);
+  if (ids.every((id) => next.has(id))) {
+    for (const id of ids) next.delete(id);
+  } else {
+    for (const id of ids) next.add(id);
+  }
+  return [...next];
 }
 
 // Commands are separated by two or more spaces. Include the label in the hit area.
@@ -283,7 +287,10 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
       : [];
   const noteLine = overlay && screen.kind !== "busy" && screen.note && height >= 7 ? 1 : 0;
   const room = height - options.length - noteLine;
-  const lines = screen.kind === "text" ? wrap(screen.lines, inner) : [];
+  const lines = useMemo(
+    () => (screen.kind === "text" ? wrap(screen.lines, inner) : []),
+    [screen, inner],
+  );
   const visible =
     overlay && screen.kind === "menu"
       ? Math.min(
