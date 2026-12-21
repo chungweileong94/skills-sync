@@ -1,4 +1,5 @@
 import { check } from "../common.ts";
+import type { SkillRevision } from "../skills/manage.ts";
 import type { Peer } from "../config.ts";
 import { SshConnection } from "../peer/ssh.ts";
 import { compare, selectedRows, snapshot, type Manifest } from "./inventory.ts";
@@ -12,6 +13,7 @@ export class SyncSession {
   readonly here: Manifest;
   readonly there: Manifest;
   private review?: SyncReview;
+  private removal?: { id: string; expires: number; name: string };
   private proposed: string[] = [];
   private constructor(remote: SshConnection, here: Manifest, there: Manifest, signal: AbortSignal) {
     this.remote = remote;
@@ -45,7 +47,7 @@ export class SyncSession {
   }
 
   async prepare(selected: string[], signal?: AbortSignal) {
-    check(!this.review, "Cancel the current preview before continuing.");
+    check(!this.removal && !this.review, "Cancel the current preview before continuing.");
     selectedRows(this.from, this.to, selected);
     const wanted = new Set(selected);
     const stop = () => this.remote.close();
@@ -81,7 +83,38 @@ export class SyncSession {
     return result;
   }
 
+  async prepareRemoval(skill: SkillRevision) {
+    const { name } = skill;
+    check(!this.removal && !this.review && this.direction === "push", "Invalid removal session");
+    check(
+      !this.here.skills.some((item) => item.name.toLowerCase() === name.toLowerCase()),
+      "Skill reinstalled locally.",
+    );
+    const entry = this.there.skills.find((item) => item.name === name);
+    check(entry, "Already absent");
+    const pin = entry.pin;
+    check(pin, entry.problem ?? "No recorded commit");
+    check(pin.repo === skill.repo && pin.original === skill.original, "Different source");
+    check(pin.commit === skill.commit, "Different revision");
+    check(pin.digest === skill.digest, "Files differ. Check for local edits.");
+    const preview = await this.remote.call({ type: "planRemoval", token: this.there.token, name });
+    check(preview.name === name, "Peer returned a different skill");
+    this.removal = preview;
+    return preview;
+  }
+
   async apply() {
+    if (this.removal) {
+      const { id, name, expires } = this.removal;
+      this.removal = undefined;
+      check(
+        this.direction === "push" && (await snapshot()).manifest.token === this.here.token,
+        "Local state changed. Removal cancelled.",
+      );
+      check(expires > Date.now(), "Removal preview expired.");
+      await this.remote.call({ type: "applyRemoval", id, name });
+      return [{ name, ok: true, detail: "Removed · recovery copy saved" }];
+    }
     const { review, proposed } = this;
     check(
       review && proposed.length && review.expires > Date.now(),
@@ -105,7 +138,8 @@ export class SyncSession {
   }
 
   async cancel() {
-    const old = this.review;
+    const old = this.review ?? this.removal;
+    this.removal = undefined;
     this.review = undefined;
     this.proposed = [];
     if (old && this.direction === "push") await this.remote.call({ type: "cancel" });

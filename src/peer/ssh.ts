@@ -107,7 +107,9 @@ export class SshConnection {
     check(!this.closed && !this.busy, "SSH session unavailable. Compare again.");
     const line = encode(requestSchema.parse(request));
     this.busy = true;
-    const timeout = request.type === "plan" || request.type === "apply" ? 300_000 : 30_000;
+    const writing = request.type === "apply" || request.type === "applyRemoval";
+    const timeout =
+      writing || request.type === "plan" || request.type === "planRemoval" ? 300_000 : 30_000;
     const timer = setTimeout(() => {
       this.error = "SSH request timed out";
       this.close();
@@ -126,10 +128,7 @@ export class SshConnection {
       return parsed.data as Response<T["type"]>;
     } catch (e) {
       this.close();
-      const hint =
-        request.type === "apply"
-          ? " Changes may be incomplete. Compare again before retrying."
-          : "";
+      const hint = writing ? " Changes may be incomplete. Compare again before retrying." : "";
       throw new Error(this.peer.host + " · " + message(e) + hint, { cause: e });
     } finally {
       clearTimeout(timer);

@@ -15,6 +15,7 @@ import {
   type Manifest,
   type Entry,
 } from "../src/sync/inventory.ts";
+import { RemovalPlan } from "../src/sync/removal.ts";
 import { Destination } from "../src/sync/plan.ts";
 
 const names = ["alpha", "beta", "gamma"];
@@ -138,6 +139,21 @@ test("a partial write keeps the verified first result and retry only offers outs
     const complete = await snapshot();
     expect(compare(origin, complete.manifest).every((r) => r.action === "match")).toBe(true);
     expect(complete.inv.skills.every((s) => s.lock?.ref === s.lock?.commit)).toBe(true);
+    const removal = new RemovalPlan();
+    const token = complete.manifest.token;
+    const first = await removal.prepare("alpha", token);
+    await expect(removal.apply(first.id, "beta")).rejects.toThrow(/Unverified/);
+    await expect(removal.apply("wrong-id", "alpha")).rejects.toThrow(/Unverified/);
+    await removal.cancel();
+    await expect(removal.apply(first.id, "alpha")).rejects.toThrow(/Unverified/);
+    const second = await removal.prepare("alpha", token);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(second.expires + 1);
+    try {
+      await expect(removal.apply(second.id, "alpha")).rejects.toThrow(/expired/);
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await snapshot()).manifest.token).toBe(token);
     const link = join(suiteRoot(), ".claude/skills/alpha");
     await rm(link);
     const missing = (await snapshot()).manifest;

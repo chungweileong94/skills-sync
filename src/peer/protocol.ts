@@ -3,8 +3,10 @@ import type { Readable, Writable } from "node:stream";
 import { version } from "skills";
 import { z } from "zod";
 import { check, message, parseJson } from "../common.ts";
-import { hashSchema, manifestSchema, names, snapshot } from "../sync/inventory.ts";
+import { hashSchema, manifestSchema, nameSchema, names, snapshot } from "../sync/inventory.ts";
 import { Destination, resultsSchema, reviewSchema } from "../sync/plan.ts";
+
+import { RemovalPlan, removalSchema } from "../sync/removal.ts";
 
 export const protocol = 2;
 export const helloSchema = z.strictObject({
@@ -25,6 +27,8 @@ export const responses = {
   hello: helloSchema,
   inventory: manifestSchema,
   plan: reviewSchema,
+  planRemoval: removalSchema,
+  applyRemoval: z.literal(true),
   apply: resultsSchema,
   cancel: z.literal(true),
 };
@@ -41,6 +45,8 @@ export const requestSchema = z.discriminatedUnion("type", [
     token: hashSchema,
     selected: names,
   }),
+  z.strictObject({ type: z.literal("planRemoval"), token: hashSchema, name: nameSchema }),
+  z.strictObject({ type: z.literal("applyRemoval"), id: z.uuid(), name: nameSchema }),
   z.strictObject({ type: z.literal("apply"), id: z.uuid(), selected: names }),
   z.strictObject({ type: z.literal("cancel") }),
 ]);
@@ -83,8 +89,11 @@ export async function* frames(stream: Readable) {
 
 export class Service {
   private ready = false;
+  private removal = new RemovalPlan();
+  private signal?: AbortSignal;
   private destination: Destination;
   constructor(signal?: AbortSignal) {
+    this.signal = signal;
     this.destination = new Destination(signal);
   }
   async handle(req: Request) {
@@ -98,7 +107,13 @@ export class Service {
     switch (req.type) {
       case "inventory":
         return (await snapshot()).manifest;
+      case "planRemoval":
+        await this.destination.cancel();
+        return this.removal.prepare(req.name, req.token, this.signal);
+      case "applyRemoval":
+        return this.removal.apply(req.id, req.name, this.signal);
       case "plan":
+        await this.removal.cancel();
         return this.destination.prepare(req.from, req.token, req.selected);
       case "apply":
         return this.destination.apply(req.id, req.selected);
@@ -107,8 +122,9 @@ export class Service {
         return true;
     }
   }
-  close() {
-    return this.destination.cancel();
+  async close() {
+    await this.removal.cancel();
+    await this.destination.cancel();
   }
 }
 

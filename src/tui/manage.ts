@@ -156,6 +156,7 @@ async function confirm(ui: Terminal, review: Review) {
     if (answer.key !== "y") return;
     const result = await ui.busy(review.title, () => review.apply(ui.suspend), false);
     if (typeof result !== "string") return await offerSync(ui, result.updated, result.message);
+    if (review.removal) return await offerSync(ui, review.removal, result, "remove");
     await ui.notice("Result", result.split("\n"), "green");
   } finally {
     await review.dispose();

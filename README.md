@@ -74,6 +74,12 @@ After **u** updates a global GitHub skill to a new commit, press **s** on the re
 
 Select machines with **Space** or **x** for all, then press **Enter** to review. Press **y** to apply verified changes or **Esc** to keep the update local. Each machine verifies the revision independently. If one machine is offline or has conflicting edits, the others can still sync.
 
+### Remove matching copies on other machines
+
+After **r** and **y** remove a tracked global GitHub skill, press **Enter** to finish locally or **s** to choose saved machines. Select machines with **Space**, then press **Enter** to review all affected agent placements. Press **y** to remove the verified copies. **Esc** cancels the remote step and leaves the local removal in place.
+
+Each selected machine must support remote removal and match the skill name, repository, original name, commit, and file contents. Edited, missing, or conflicting copies are skipped. Each machine saves its own recovery backup before removal. Regular push and pull never propagate deletions.
+
 ### Review and apply changes
 
 1. Press **Tab**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.

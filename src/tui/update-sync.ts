@@ -1,15 +1,20 @@
 import type { Inventory, Skill } from "../skills/inventory.ts";
-import { snapshot } from "../sync/inventory.ts";
 import { check, message } from "../common.ts";
 import { settings, type Peer } from "../config.ts";
-import type { UpdatedSkill } from "../skills/manage.ts";
-import { selectable } from "../sync/inventory.ts";
+import type { SkillRevision } from "../skills/manage.ts";
+import { selectable, snapshot } from "../sync/inventory.ts";
 import { SyncSession } from "../sync/session.ts";
 import type { Terminal } from "./terminal.ts";
 
+type Operation = "push" | "remove";
 type Target = { host: string; description: string; session?: SyncSession; expires?: number };
 
-async function preview(peer: Peer, skill: UpdatedSkill, signal: AbortSignal): Promise<Target> {
+async function preview(
+  peer: Peer,
+  skill: SkillRevision,
+  operation: Operation,
+  signal: AbortSignal,
+): Promise<Target> {
   const { host } = peer;
   // Bound a stalled checkout well below the five-minute preview lifetime.
   const timeout = new AbortController();
@@ -19,6 +24,16 @@ async function preview(peer: Peer, skill: UpdatedSkill, signal: AbortSignal): Pr
   let retain = false;
   try {
     session = await SyncSession.connect(peer, checking);
+    if (operation === "remove") {
+      const removal = await session.prepareRemoval(skill);
+      retain = true;
+      return {
+        host,
+        description: "Remove all placements · " + removal.agents.join(", "),
+        session,
+        expires: removal.expires,
+      };
+    }
     const row = session.rows.find((item) => item.name === skill.name);
     const pin = row?.from?.pin;
     check(
@@ -83,13 +98,19 @@ async function applyTarget({ session, host, description }: Target) {
   }
 }
 
-async function push(ui: Terminal, peers: Peer[], skill: UpdatedSkill) {
+async function syncSelected(
+  ui: Terminal,
+  peers: Peer[],
+  skill: SkillRevision,
+  operation: Operation,
+) {
+  const removing = operation === "remove";
   let targets: Target[] = [];
   let skipped = 0;
   let results;
   try {
     await ui.busy("Checking selected machines", async (signal) => {
-      targets = await acrossPeers(peers, (peer) => preview(peer, skill, signal));
+      targets = await acrossPeers(peers, (peer) => preview(peer, skill, operation, signal));
     });
     for (const target of targets) {
       if (target.session && target.expires !== undefined && target.expires <= Date.now()) {
@@ -102,12 +123,15 @@ async function push(ui: Terminal, peers: Peer[], skill: UpdatedSkill) {
     skipped = targets.length - ready.length;
     const answer = await ui.ask({
       kind: "text",
-      title: "Review push · " + skill.name,
+      title: (removing ? "Review removals · " : "Review push · ") + skill.name,
       note: ready.length + " verified · " + skipped + " skipped",
       lines: [
+        ...(removing ? ["Remove · " + skill.name] : []),
         skill.repo + "@" + skill.original,
         skill.commit,
-        "Installs and file changes pin this revision. No removals.",
+        removing
+          ? "Each machine will back up this skill before removing all its placements."
+          : "Installs and file changes pin this revision. No removals.",
         "",
         ...targets.flatMap((t) =>
           ((t.session ? "" : "Skipped · ") + t.host + " · " + t.description).split("\n"),
@@ -116,13 +140,15 @@ async function push(ui: Terminal, peers: Peer[], skill: UpdatedSkill) {
       tone: "yellow",
       actions: ready.length ? "y" : "",
       hint: ready.length
-        ? "y apply verified changes   ↑↓ scroll   Esc cancel"
+        ? removing
+          ? "y remove verified copies   ↑↓ scroll   Esc cancel"
+          : "y apply verified changes   ↑↓ scroll   Esc cancel"
         : "↑↓ scroll   Esc back",
     });
     if (answer.key !== "y") return;
 
     results = await ui.busy(
-      "Pushing " + skill.name,
+      (removing ? "Removing " : "Pushing ") + skill.name,
       () => acrossPeers(targets, applyTarget),
       false,
     );
@@ -131,10 +157,10 @@ async function push(ui: Terminal, peers: Peer[], skill: UpdatedSkill) {
   }
   const synced = results.filter((r) => r.ok).length;
   await ui.notice(
-    "Sync results · " + skill.name,
+    (removing ? "Removal results · " : "Sync results · ") + skill.name,
     [
       synced +
-        " synced · " +
+        (removing ? " removed · " : " synced · ") +
         skipped +
         " skipped · " +
         (targets.length - skipped - synced) +
@@ -146,7 +172,13 @@ async function push(ui: Terminal, peers: Peer[], skill: UpdatedSkill) {
   );
 }
 
-export async function offerSync(ui: Terminal, skill: UpdatedSkill, summary: string) {
+export async function offerSync(
+  ui: Terminal,
+  skill: SkillRevision,
+  summary: string,
+  operation: Operation = "push",
+) {
+  const removing = operation === "remove";
   const lines = summary.split("\n");
   const config = await settings().catch(() => undefined);
   if (!config)
@@ -163,24 +195,30 @@ export async function offerSync(ui: Terminal, skill: UpdatedSkill, summary: stri
     lines,
     tone: "green",
     actions: "s",
-    hint: "s sync to other machines   ↑↓ scroll   Enter done   Esc back",
+    hint: removing
+      ? "s remove from other machines   Enter done   Esc back"
+      : "s sync to other machines   ↑↓ scroll   Enter done   Esc back",
   });
   if (result.key !== "s") return;
   const answer = await ui.ask({
     kind: "menu",
-    title: "Sync update · " + skill.name,
-    note:
-      "Choose machines to receive " + skill.commit.slice(0, 10) + ". The local update is complete.",
+    title: (removing ? "Remove from other machines · " : "Sync update · ") + skill.name,
+    note: removing
+      ? "Already removed locally. Select machines to check for matching copies."
+      : "Choose machines to receive " +
+        skill.commit.slice(0, 10) +
+        ". The local update is complete.",
     items: peers.map((peer) => ({ id: peer.host, label: peer.host, selectable: true })),
     selected: [],
     bulk: peers.map((peer) => peer.host),
     hint: "Space select   x all   Enter review   Esc skip",
   });
   if (answer.key === "esc" || !answer.selected.length) return;
-  await push(
+  await syncSelected(
     ui,
     peers.filter((peer) => answer.selected.includes(peer.host)),
     skill,
+    operation,
   );
 }
 
@@ -203,5 +241,5 @@ export async function pushInstalled(
     check(peer, "Saved machines changed. Try again.");
     return peer;
   });
-  await push(ui, peers, { name: skill.name, ...entry.pin });
+  await syncSelected(ui, peers, { name: skill.name, ...entry.pin }, "push");
 }

@@ -145,3 +145,103 @@ test("a new local revision cannot replace the update offered by the picker", asy
     tty.stop();
   }
 });
+
+async function removeLocal(tty: ReturnType<typeof terminal>) {
+  await tty.wait("Enter inspect");
+  await tty.press("r", "y confirm");
+  await tty.press("y", "s remove from other machines");
+}
+
+test("removal is local by default and never connects without opting in", async () => {
+  const { laptop, desktop, one } = machines();
+  laptop.install(name, one);
+  desktop.install(name, one);
+  const ssh = join(laptop.home, "bin/ssh");
+  writeFileSync(ssh, '#!/bin/sh\ntouch "$HOME/contacted"\nexit 1\n');
+  const tty = terminal(laptop);
+  try {
+    await removeLocal(tty);
+    await tty.press("\r", "No skills here");
+    expect(existsSync(laptop.file(name))).toBe(false);
+    expect(existsSync(desktop.file(name))).toBe(true);
+    expect(existsSync(join(laptop.home, "contacted"))).toBe(false);
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});
+
+test("confirmed removal backs up matching placements and protects stale peers", async () => {
+  const { laptop, desktop, studio } = group();
+  const original = JSON.parse(laptop.cli("list", "--json"))[0].lock.commit;
+  studio.install(name, original);
+  desktop.install("test-review", original);
+  const tty = terminal(laptop, 112);
+  try {
+    await removeLocal(tty);
+    await tty.press("s", "0 selected");
+    await tty.press("x", "2 selected");
+    await tty.press("\r", "2 verified");
+    await tty.wait("desktop · Remove all placements");
+    await tty.wait("studio · Remove all placements");
+    await tty.wait("y remove verified copies");
+    expect(existsSync(laptop.file(name))).toBe(false);
+    expect(existsSync(desktop.file(name))).toBe(true);
+    appendFileSync(studio.file(name), "keep this edit");
+    await tty.press("y", "1 removed · 0 skipped · 1 failed");
+    expect(readFileSync(studio.file(name), "utf8")).toContain("keep this edit");
+    expect(existsSync(desktop.file(name))).toBe(false);
+    expect(existsSync(join(desktop.home, ".claude/skills", name))).toBe(false);
+    expect(existsSync(desktop.file("test-review"))).toBe(true);
+    const state = join(desktop.home, ".local/state/skills-sync");
+    const journal = JSON.parse(readFileSync(join(state, "last-operation.json"), "utf8"));
+    expect(journal.status).toBe("verified");
+    const backup = join(state, "backups", journal.id);
+    expect(readFileSync(join(backup, "lock.before.json"), "utf8")).toContain(name);
+    const manifest = JSON.parse(readFileSync(join(backup, "manifest.json"), "utf8"));
+    const copy = manifest.placements.find((p: { copy?: string }) => p.copy);
+    expect(readFileSync(join(backup, copy.copy, "SKILL.md"), "utf8")).toContain("Revision one");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});
+
+test("removal skips different revisions and edited files without offering confirmation", async () => {
+  const { laptop, desktop, studio, commit } = group();
+  studio.install(name, commit);
+  appendFileSync(desktop.file(name), "keep my work");
+  const tty = terminal(laptop, 110);
+  try {
+    await removeLocal(tty);
+    await tty.press("s", "0 selected");
+    await tty.press("x", "2 selected");
+    await tty.press("\r", "0 verified · 2 skipped");
+    await tty.wait("Different revision");
+    expect(tty.text()).toContain("Files differ");
+    await tty.press("\x1b", "No skills here");
+    expect(readFileSync(studio.file(name), "utf8")).toContain("Revision two");
+    expect(readFileSync(desktop.file(name), "utf8")).toContain("keep my work");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});
+
+test("cancelling a verified removal leaves the remote copy intact", async () => {
+  const { laptop, desktop, one } = machines();
+  laptop.install(name, one);
+  desktop.install(name, one);
+  const tty = terminal(laptop);
+  try {
+    await removeLocal(tty);
+    await tty.press("s", "0 selected");
+    await tty.press(" ", "1 selected");
+    await tty.press("\r", "1 verified");
+    await tty.press("\x1b", "No skills here");
+    expect(existsSync(desktop.file(name))).toBe(true);
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});

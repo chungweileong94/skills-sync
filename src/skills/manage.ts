@@ -29,16 +29,17 @@ import {
   updateSelector,
 } from "./sources.ts";
 
-export type UpdatedSkill = {
+export type SkillRevision = {
   name: string;
   repo: string;
   original: string;
   commit: string;
   digest: string;
 };
-type ReviewResult = string | { message: string; updated: UpdatedSkill };
+type ReviewResult = string | { message: string; updated: SkillRevision };
 
 export type Review = {
+  removal?: SkillRevision & { agents: string[] };
   title: string;
   details: string[];
   apply: (suspend?: Suspend) => Promise<ReviewResult>;
@@ -327,12 +328,13 @@ export async function prepareChange(
   const before = await inspect(inv, name, skill, prospective);
   const selector = action === "update" ? updateSelector(inv, skill) : undefined;
   await verifyCurrent(inv, skill, before, signal);
+  const placements = unique([...agents, ...skill.agents]);
   const title = (action === "remove" ? "Remove" : "Update") + " · " + name;
   const details = [
     ...(skill.source ? ["Source · " + skill.source] : []),
     ...(skill.renamedFrom ? ["Published as · " + skill.renamedFrom] : []),
     ...(skill.lock?.commit ? ["Current commit · " + skill.lock.commit] : []),
-    "All placements · " + unique([...agents, ...skill.agents]).join(", "),
+    "All placements · " + placements.join(", "),
     ...before.paths,
     "A private recovery copy will be saved.",
   ];
@@ -340,7 +342,7 @@ export async function prepareChange(
     if (skill.lock?.ref) details.push("Updates respect the recorded ref · " + skill.lock.ref);
     details.push("If the skill was deleted upstream, Vercel may ask to remove these placements.");
   }
-  return review(inv, title, details, [{ name, before, prospective }], async (suspend) => {
+  const prepared = review(inv, title, details, [{ name, before, prospective }], async (suspend) => {
     if (action === "remove") {
       const result = await removeSkills([name], {
         cwd: inv.cwd,
@@ -410,6 +412,24 @@ export async function prepareChange(
     }
     return message;
   });
+  if (
+    action === "remove" &&
+    inv.scope === "global" &&
+    skill.lock?.sourceType === "github" &&
+    skill.source &&
+    skill.lock.commit &&
+    before.digest
+  ) {
+    prepared.removal = {
+      name,
+      repo: skill.source,
+      original: skill.renamedFrom ?? name,
+      commit: skill.lock.commit,
+      digest: before.digest,
+      agents: placements,
+    };
+  }
+  return prepared;
 }
 
 export async function prepareRestore(inv: Inventory, targets: string[], signal?: AbortSignal) {
