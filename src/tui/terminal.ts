@@ -16,6 +16,7 @@ export type Item = {
 type Base = { title: string; hint: string; actions?: string; note?: string; tone?: Tone };
 export type Machines = {
   local: string;
+  labels?: Record<string, string>;
   hosts: string[];
   active: string;
   agents: string[];
@@ -31,6 +32,11 @@ export type Menu = Base & {
   machines?: Machines;
   comparison?: boolean;
   inventory?: boolean;
+  summary?: string;
+  machineTitle?: string;
+  query?: string;
+  filtering?: boolean;
+  absent?: (name: string) => string[];
   warnings?: string[];
 };
 export type Panel = Base & { kind: "text"; lines: string[]; shortcuts?: boolean };
@@ -69,6 +75,10 @@ export class Terminal {
     };
   };
   read = () => this.current;
+  redraw = () => {
+    this.current = { ...this.current };
+    for (const fn of this.listeners) fn();
+  };
   private show(screen: Screen) {
     // Keep just the last workspace mounted. A new dialog replaces the previous
     // one so a completed prompt or progress indicator never leaks through.

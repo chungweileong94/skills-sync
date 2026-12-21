@@ -5,6 +5,14 @@ import { clean } from "../common.ts";
 import { crop, shorten, wrap } from "./text.ts";
 import type { Menu } from "./terminal.ts";
 
+export function missingOn(menu: Menu, name: string) {
+  if (!name) return "";
+  const hosts = menu.absent?.(name) ?? [];
+  return hosts.length
+    ? "Missing on " + hosts.map((h) => menu.machines?.labels?.[h] ?? h).join(", ")
+    : "";
+}
+
 export function windowStart(count: number, active: number, height: number) {
   return Math.max(0, Math.min(count - height, active - Math.floor(height / 2)));
 }
@@ -72,11 +80,11 @@ type NavProps = {
   menu: Menu;
   index: number;
   machine?: number;
-  inspecting: boolean;
+
   selected: string[];
   grid: ReturnType<typeof geometry>;
 };
-export function Navigation({ menu, index, machine, inspecting, grid, selected }: NavProps) {
+export function Navigation({ menu, index, machine, grid, selected }: NavProps) {
   const { left, machines, top, skills } = grid;
   const width = left - 1;
   const hosts = menu.machines?.hosts ?? [];
@@ -99,16 +107,14 @@ export function Navigation({ menu, index, machine, inspecting, grid, selected }:
           >
             {hosts.slice(start, start + machines).map((host, i) => {
               const active = machine === start + i;
-              const label = host === "+" ? "Add a peer…" : host || "This Mac";
+              const label =
+                host === "+"
+                  ? "Add a peer…"
+                  : (menu.machines?.labels?.[host] ?? (host || "This Mac"));
               const local = host === menu.machines?.active && width >= 25;
               const room = width - 8 - (local ? 6 : 0);
               return (
-                <Text
-                  key={host}
-                  bold={active}
-                  backgroundColor={active ? "#233d51" : undefined}
-                  color={active ? "#edfbff" : undefined}
-                >
+                <Text key={host} bold={active} inverse={active}>
                   <Text color="cyan">{active ? "❯ " : "  "}</Text>
                   <Text color={host === menu.machines?.active ? "green" : "gray"}>
                     {host === "+" ? "+ " : "● "}
@@ -123,7 +129,7 @@ export function Navigation({ menu, index, machine, inspecting, grid, selected }:
       )}
       <Panel
         title="Skills"
-        active={!inspecting && machine === undefined}
+        active={machine === undefined}
         width={width}
         height={skills + 2}
         counter={menu.items.length ? index + 1 + "/" + menu.items.length : ""}
@@ -132,7 +138,7 @@ export function Navigation({ menu, index, machine, inspecting, grid, selected }:
         {menu.items.slice(first, first + skills).map((item, i) => {
           const active = first + i === index;
           const room = width - 6;
-          const tag = item.tag ? " " + clean(item.tag) : "";
+
           const marker = menu.selected
             ? item.selectable
               ? selected.includes(item.id)
@@ -140,13 +146,16 @@ export function Navigation({ menu, index, machine, inspecting, grid, selected }:
                 : "[ ] "
               : "  · "
             : "";
+          const tag = item.tag
+            ? " " + shorten(clean(item.tag), Math.max(1, room - marker.length - 7))
+            : "";
           const size = room - stringWidth(tag) - marker.length;
           return (
             <Text
               key={item.id}
               bold={active}
-              color={active ? "#edfbff" : undefined}
-              backgroundColor={active ? "#233d51" : undefined}
+
+              inverse={active}
             >
               <Text color="cyan">{active ? "❯ " : "  "}</Text>
               {marker}
@@ -172,9 +181,10 @@ export function actionMenu(width: number, height: number, repair: boolean) {
   const size = Math.min(54, width - 6);
   return {
     entries,
+    hint: "↑↓ move   Enter choose   Esc back",
     width: size,
     x: Math.floor((width - size) / 2),
-    y: Math.floor((height - entries.length) / 2),
+    y: Math.floor((height - entries.length - 1) / 2),
   };
 }
 type ActionProps = { menu: ReturnType<typeof actionMenu>; cursor: number; name: string };
@@ -185,7 +195,7 @@ export function ActionDialog({ menu, cursor, name }: ActionProps) {
         active
         dialog
         title={"Actions · " + name}
-        height={menu.entries.length + 2}
+        height={menu.entries.length + 3}
         width={menu.width}
       >
         {menu.entries.map((entry, i) => (
@@ -197,6 +207,7 @@ export function ActionDialog({ menu, cursor, name }: ActionProps) {
             {entry.slice(1)}
           </Text>
         ))}
+        <Text color="cyan">{menu.hint}</Text>
       </Panel>
     </Box>
   );

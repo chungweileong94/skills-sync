@@ -10,6 +10,7 @@ export type Direction = "push" | "pull";
 export class SyncSession {
   private local: Destination;
   private remote: SshConnection;
+  private second?: SshConnection;
   readonly here: Manifest;
   readonly there: Manifest;
   private review?: SyncReview;
@@ -22,20 +23,34 @@ export class SyncSession {
     this.local = new Destination(signal);
   }
 
-  static async connect(peer: Peer, signal: AbortSignal) {
+  static async connect(peer: Peer, signal: AbortSignal, other?: Peer) {
     const remote = new SshConnection(peer, signal);
+    let second: SshConnection | undefined;
     try {
       await remote.handshake();
-      const [local, there] = await Promise.all([snapshot(), remote.call({ type: "inventory" })]);
+      if (other) {
+        second = new SshConnection(other, signal);
+        await second.handshake();
+      }
+      const [local, there] = await Promise.all([
+        second ? second.call({ type: "inventory" }) : snapshot().then((value) => value.manifest),
+        remote.call({ type: "inventory" }),
+      ]);
       signal.throwIfAborted();
-      return new SyncSession(remote, local.manifest, there, signal);
+      const session = new SyncSession(remote, local, there, signal);
+      session.second = second;
+      return session;
     } catch (e) {
+      second?.close();
       remote.close();
       throw e;
     }
   }
 
   direction: Direction = "push";
+  private get receiver() {
+    return this.direction === "push" ? this.remote : this.second;
+  }
   get from() {
     return this.direction === "push" ? this.here : this.there;
   }
@@ -50,25 +65,27 @@ export class SyncSession {
     check(!this.removal && !this.review, "Cancel the current preview before continuing.");
     selectedRows(this.from, this.to, selected);
     const wanted = new Set(selected);
-    const stop = () => this.remote.close();
+    const stop = () => {
+      this.second?.close();
+      this.remote.close();
+    };
     signal?.throwIfAborted();
     signal?.addEventListener("abort", stop, { once: true });
     let result: SyncReview;
     try {
-      result =
-        this.direction === "push"
-          ? await this.remote.call({
-              type: "plan",
-              // Keep the full snapshot locally for the apply-time stale check.
-              from: {
-                ...this.from,
-                skills: this.from.skills.filter((entry) => wanted.has(entry.name)),
-                omitted: 0,
-              },
-              token: this.to.token,
-              selected,
-            })
-          : await this.local.prepare(this.from, this.to.token, selected, signal);
+      result = this.receiver
+        ? await this.receiver.call({
+            type: "plan",
+            // Keep the full snapshot locally for the apply-time stale check.
+            from: {
+              ...this.from,
+              skills: this.from.skills.filter((entry) => wanted.has(entry.name)),
+              omitted: 0,
+            },
+            token: this.to.token,
+            selected,
+          })
+        : await this.local.prepare(this.from, this.to.token, selected, signal);
       signal?.throwIfAborted();
     } finally {
       signal?.removeEventListener("abort", stop);
@@ -85,7 +102,10 @@ export class SyncSession {
 
   async prepareRemoval(skill: SkillRevision) {
     const { name } = skill;
-    check(!this.removal && !this.review && this.direction === "push", "Invalid removal session");
+    check(
+      !this.second && !this.removal && !this.review && this.direction === "push",
+      "Invalid removal session",
+    );
     check(
       !this.here.skills.some((item) => item.name.toLowerCase() === name.toLowerCase()),
       "Skill reinstalled locally.",
@@ -121,14 +141,15 @@ export class SyncSession {
       "The preview is empty or expired. Compare again.",
     );
     const source =
-      this.direction === "push"
-        ? (await snapshot()).manifest
-        : await this.remote.call({ type: "inventory" });
+      this.direction === "pull"
+        ? await this.remote.call({ type: "inventory" })
+        : this.second
+          ? await this.second.call({ type: "inventory" })
+          : (await snapshot()).manifest;
     check(source.token === this.from.token, "Source changed after review. Compare again.");
-    const results =
-      this.direction === "push"
-        ? await this.remote.call({ type: "apply", id: review.id, selected: proposed })
-        : await this.local.apply(review.id, proposed);
+    const results = this.receiver
+      ? await this.receiver.call({ type: "apply", id: review.id, selected: proposed })
+      : await this.local.apply(review.id, proposed);
     check(
       results.length === proposed.length &&
         proposed.every((n) => results.some((r) => r.name === n)),
@@ -142,12 +163,13 @@ export class SyncSession {
     this.removal = undefined;
     this.review = undefined;
     this.proposed = [];
-    if (old && this.direction === "push") await this.remote.call({ type: "cancel" });
+    if (old && this.receiver) await this.receiver.call({ type: "cancel" });
     await this.local.cancel();
   }
 
   async close() {
     this.remote.close();
+    this.second?.close();
     await this.local.cancel();
   }
 }

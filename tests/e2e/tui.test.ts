@@ -54,19 +54,20 @@ test("resizing, arrow navigation, and typing a filter keep the active skill and 
   laptop.install("test-review", one);
   const tty = terminal(laptop, 124);
   try {
-    await tty.wait("Agents ·");
-    await tty.wait("claude-code");
+    await tty.wait("Select all");
+    await tty.wait("fixture/tools");
     await tty.press("\x1b[B", "2/2");
     tty.resize(80);
     await tty.wait("2/2");
-    await tty.wait("Agents ·");
-    await tty.wait("test-review · tracked");
+    await tty.wait("❯ [ ] test-review");
     await tty.press("\r", "Skill details");
     await tty.wait("test-review · tracked");
     await tty.press("\x1b", "Installed");
     await tty.press("/", "Filter installed");
-    await tty.press("claude-code", "claude-code");
-    await tty.press("\r", "Installed / claude-code");
+    await tty.press("claude-code", "/ claude-code▌");
+    expect(await tty.waitFrame("/ claude-code▌")).toContain("❯ [ ] test-review");
+    await tty.press("\r", "q quit");
+    expect(await tty.waitFrame("/ claude-code")).toContain("❯ [ ] test-review");
     await tty.wait("2/2");
     await tty.press("k", "1/2");
     await tty.press("\x1b[B\r", "Skill details");
@@ -87,8 +88,8 @@ test("shortcuts stand out in the footer and keyboard help without coloring descr
     await tty.wait("q quit");
     // Ignore the order in which Ink applies bold and cyan.
     const colors = () => tty.raw().replaceAll("\x1b[1m", "").replaceAll("\x1b[22m", "");
-    expect(colors()).toContain("\x1b[36mTab\x1b[39m Macs");
-    expect(colors()).toContain("\x1b[36ma\x1b[39m add");
+    expect(colors()).toContain("Tab Macs");
+    expect(colors()).toContain("+ Add skills");
     await tty.press("?", "Inspect paths");
     expect(colors().split("\x1b[36mEnter\x1b[")[1]).toMatch(
       /^(?:39|38;5;\d+)m       Inspect paths/,

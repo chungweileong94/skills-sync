@@ -1,6 +1,13 @@
 import { join } from "node:path";
 import { getSupportedAgents, removeSkills, type SkillSource } from "skills";
-import { check, literalName, slugPattern, unique } from "../common.ts";
+import {
+  check,
+  fingerprint,
+  message as reason,
+  literalName,
+  slugPattern,
+  unique,
+} from "../common.ts";
 import { runCli, type Suspend } from "./cli.ts";
 import { inspect, type Footprint } from "./content.ts";
 import {
@@ -52,18 +59,39 @@ type Change = {
   prospective: string[];
 };
 
+type Work = (suspend?: Suspend, record?: (after: Inventory) => void) => Promise<ReviewResult>;
+type Prepared = Review & {
+  changes: Change[];
+  run: Work;
+  placement?: { agents: string[]; readers: string[]; mode: "copy" | "symlink" | "existing" };
+};
+
+async function recheck(now: Inventory, changes: Change[]) {
+  for (const change of changes) {
+    const current = await inspect(
+      now,
+      change.name,
+      findSkill(now, change.name),
+      change.prospective,
+    );
+    check(current.stamp === change.before.stamp, "Files changed since review: " + change.name);
+  }
+}
+
 function review(
   inv: Inventory,
   title: string,
   details: string[],
   changes: Change[],
-  work: (suspend?: Suspend) => Promise<ReviewResult>,
+  work: Work,
   source?: SkillSource,
-): Review {
+): Prepared {
   let active = true;
   return {
     title,
     details,
+    changes,
+    run: work,
     dispose: async () => {
       active = false;
       await source?.dispose();
@@ -75,18 +103,7 @@ function review(
         const now = await inventory(inv.scope, inv.cwd);
         writable(now);
         check(now.generation === inv.generation, "The lock or settings changed. Review again.");
-        for (const change of changes) {
-          const current = await inspect(
-            now,
-            change.name,
-            findSkill(now, change.name),
-            change.prospective,
-          );
-          check(
-            current.stamp === change.before.stamp,
-            "Files changed since review: " + change.name,
-          );
-        }
+        await recheck(now, changes);
         return recoverable(
           inv,
           title,
@@ -104,7 +121,7 @@ export async function prepareAdd(
   original: string,
   targets: string[],
   replace?: Skill,
-): Promise<Review> {
+): Promise<Prepared> {
   writable(inv);
   const name = literalName(replace?.name ?? original);
   const existing = findSkill(inv, name);
@@ -141,7 +158,7 @@ export async function prepareAdd(
   };
   const readers = otherReaders(inv, agents, existing);
   const title = (replace ? "Follow upstream · " : "Install · ") + name;
-  return review(
+  const prepared = review(
     inv,
     title,
     [
@@ -161,12 +178,15 @@ export async function prepareAdd(
       "Review the source before trusting it. The API does not prompt for audits.",
     ],
     [{ name, before, prospective }],
-    async () => {
-      await installPrepared(inv, op);
+    async (_, record) => {
+      const next = await installPrepared(inv, op);
+      record?.(next);
       return (replace ? "Following upstream · " : "Installed · ") + name;
     },
     source,
   );
+  prepared.placement = { agents, readers, mode: installationMode(inv, agents) };
+  return prepared;
 }
 
 async function verifyCurrent(
@@ -289,7 +309,7 @@ export async function prepareRepair(
   skill: Skill,
   requested = "",
   signal?: AbortSignal,
-): Promise<Review> {
+): Promise<Prepared> {
   const { name, before, prospective } = await inspectRepair(inv, skill);
   const digest = before.digest;
   check(digest, "No installed files to verify.");
@@ -318,7 +338,7 @@ export async function prepareChange(
   skill: Skill,
   action: "remove" | "update",
   signal?: AbortSignal,
-): Promise<Review> {
+): Promise<Prepared> {
   writable(inv);
   const name = literalName(skill.name);
   checkLayout(inv, skill);
@@ -342,76 +362,84 @@ export async function prepareChange(
     if (skill.lock?.ref) details.push("Updates respect the recorded ref · " + skill.lock.ref);
     details.push("If the skill was deleted upstream, Vercel may ask to remove these placements.");
   }
-  const prepared = review(inv, title, details, [{ name, before, prospective }], async (suspend) => {
-    if (action === "remove") {
-      const result = await removeSkills([name], {
-        cwd: inv.cwd,
-        scope: inv.scope,
-        config: inv.config,
-        agents,
-        telemetry: false,
-      });
-      check(result.failed.length === 0, result.failed.map((f) => f.message).join(", "));
-      const next = await inventory(inv.scope, inv.cwd);
-      check(
-        !next.issue && result.removed.includes(name) && !findSkill(next, name),
-        "Removal incomplete. Check remaining placements.",
-      );
-      return "Removed · " + name;
-    }
-    // In 1.11 an unqualified interactive update can offer to remove other
-    // deleted skills in this repository. Scope those prompts to this skill too.
-    check(selector, "No safe update source.");
-    const result = await runCli(
-      inv,
-      ["update", inv.scope === "global" ? "-g" : "-p", name, "--source", selector],
-      {
-        suspend,
-      },
-    );
-    check(result.status === 0, result.output || "The update did not finish");
-    const next = await inventory(inv.scope, inv.cwd);
-    writable(next);
-    if (!findSkill(next, name) && !next.guards.has(name)) {
-      // The interactive CLI can offer to remove a skill deleted upstream.
-      // Verify that no placement remains before reporting a completed removal.
-      await inspect(next, name, undefined, prospective);
-      return "Removed · " + name + " · via Vercel update";
-    }
-    const updated = requireSkill(next, name);
-    const state = await inspect(next, name, updated);
-    check(
-      updated.status === "tracked" &&
-        updated.source === skill.source &&
-        before.paths.every((p) => state.paths.includes(p)),
-      "Update changed the source or left an incomplete installation",
-    );
-    if (state.stamp === before.stamp) return "No change · " + name + "\n" + result.output;
-    if (updated.lock?.commit && ["github", "gitlab", "git"].includes(updated.lock.sourceType))
-      await verifyCurrent(next, updated, state);
-    await remember(next, updated, state);
-    const message = "Updated · " + name + "\n" + result.output;
-    if (
-      inv.scope === "global" &&
-      updated.lock?.sourceType === "github" &&
-      updated.source &&
-      updated.lock.commit &&
-      updated.lock.commit !== skill.lock?.commit &&
-      state.digest
-    ) {
-      return {
-        message,
-        updated: {
-          name,
-          repo: updated.source,
-          original: updated.renamedFrom ?? name,
-          commit: updated.lock.commit,
-          digest: state.digest,
+  const prepared = review(
+    inv,
+    title,
+    details,
+    [{ name, before, prospective }],
+    async (suspend, record) => {
+      if (action === "remove") {
+        const result = await removeSkills([name], {
+          cwd: inv.cwd,
+          scope: inv.scope,
+          config: inv.config,
+          agents,
+          telemetry: false,
+        });
+        check(result.failed.length === 0, result.failed.map((f) => f.message).join(", "));
+        const next = await inventory(inv.scope, inv.cwd);
+        check(
+          !next.issue && result.removed.includes(name) && !findSkill(next, name),
+          "Removal incomplete. Check remaining placements.",
+        );
+        record?.(next);
+        return "Removed · " + name;
+      }
+      // In 1.11 an unqualified interactive update can offer to remove other
+      // deleted skills in this repository. Scope those prompts to this skill too.
+      check(selector, "No safe update source.");
+      const result = await runCli(
+        inv,
+        ["update", inv.scope === "global" ? "-g" : "-p", name, "--source", selector],
+        {
+          suspend,
         },
-      };
-    }
-    return message;
-  });
+      );
+      check(result.status === 0, result.output || "The update did not finish");
+      const next = await inventory(inv.scope, inv.cwd);
+      writable(next);
+      record?.(next);
+      if (!findSkill(next, name) && !next.guards.has(name)) {
+        // The interactive CLI can offer to remove a skill deleted upstream.
+        // Verify that no placement remains before reporting a completed removal.
+        await inspect(next, name, undefined, prospective);
+        return "Removed · " + name + " · via Vercel update";
+      }
+      const updated = requireSkill(next, name);
+      const state = await inspect(next, name, updated);
+      check(
+        updated.status === "tracked" &&
+          updated.source === skill.source &&
+          before.paths.every((p) => state.paths.includes(p)),
+        "Update changed the source or left an incomplete installation",
+      );
+      if (state.stamp === before.stamp) return "No change · " + name + "\n" + result.output;
+      if (updated.lock?.commit && ["github", "gitlab", "git"].includes(updated.lock.sourceType))
+        await verifyCurrent(next, updated, state);
+      await remember(next, updated, state);
+      const message = "Updated · " + name + "\n" + result.output;
+      if (
+        inv.scope === "global" &&
+        updated.lock?.sourceType === "github" &&
+        updated.source &&
+        updated.lock.commit &&
+        updated.lock.commit !== skill.lock?.commit &&
+        state.digest
+      ) {
+        return {
+          message,
+          updated: {
+            name,
+            repo: updated.source,
+            original: updated.renamedFrom ?? name,
+            commit: updated.lock.commit,
+            digest: state.digest,
+          },
+        };
+      }
+      return message;
+    },
+  );
   if (
     action === "remove" &&
     inv.scope === "global" &&
@@ -429,6 +457,11 @@ export async function prepareChange(
       agents: placements,
     };
   }
+  prepared.placement = {
+    agents: placements,
+    readers: otherReaders(inv, placements, skill),
+    mode: "existing",
+  };
   return prepared;
 }
 
@@ -491,4 +524,89 @@ export async function prepareRestore(inv: Inventory, targets: string[], signal?:
       return "Project restored\n" + result.output;
     },
   );
+}
+
+// A batch has one lock generation, stale check and recovery journal. Applying
+// independent reviews would invalidate every review after the first lock edit.
+export async function prepareBatch(
+  inv: Inventory,
+  jobs: { name: string; prepare: () => Promise<Prepared> }[],
+  title: string,
+  signal?: AbortSignal,
+) {
+  const ready: Prepared[] = [];
+  const skipped: string[] = [];
+  const names = new Set<string>();
+  for (const job of jobs) {
+    signal?.throwIfAborted();
+    const name = job.name.toLowerCase();
+    check(!names.has(name), "Duplicate skill · " + job.name);
+    names.add(name);
+    try {
+      ready.push(await job.prepare());
+    } catch (error) {
+      signal?.throwIfAborted();
+      skipped.push("Skipped · " + job.name + " · " + reason(error));
+    }
+  }
+  check(ready.length, skipped.join("\n") || "No installed skills.");
+  const combined = review(
+    inv,
+    title + " · " + ready.length,
+    [...skipped, ...ready.flatMap((part) => ["", part.title, ...part.details])],
+    ready.flatMap((part) => part.changes),
+    async () => {
+      let expected = inv.generation;
+      const results: string[] = [];
+      for (const part of ready) {
+        try {
+          const now = await inventory(inv.scope, inv.cwd);
+          writable(now);
+          check(now.generation === expected, "Lock or settings changed during batch.");
+          await recheck(now, part.changes);
+          signal?.throwIfAborted();
+          // Permit only this job's lock edits. Other entries and the agent
+          // policy must still match what was reviewed for subsequent jobs.
+          const unchanged = (state: Inventory) =>
+            fingerprint([
+              state.config,
+              // Creating an agent directory can make a reviewed target
+              // detectable. Existing and unrelated agents must stay stable.
+              state.detected.filter(
+                (id) =>
+                  now.detected.includes(id) ||
+                  part.placement?.mode === "existing" ||
+                  !part.placement?.agents.includes(id),
+              ),
+              state.skills
+                .filter((s) => s.lock && !part.changes.some((c) => c.name === s.name))
+                .map((s) => [s.name, s.lock, state.guards.get(s.name)]),
+            ]);
+          const result = await part.run(undefined, (next) => {
+            check(
+              unchanged(now) === unchanged(next),
+              "Other lock entries or settings changed during batch.",
+            );
+            expected = next.generation;
+          });
+          results.push(
+            (typeof result === "string" ? result : result.message).split("\n")[0] ?? part.title,
+          );
+        } catch (error) {
+          throw new Error(
+            [...results, "Stopped at " + part.title + " · " + reason(error)].join("\n"),
+            { cause: error },
+          );
+        }
+      }
+      return [...results, ...skipped].join("\n");
+    },
+  );
+  const placements = ready.flatMap((r) =>
+    r.changes.map((c) => {
+      check(r.placement, "Missing placement details");
+      return { name: c.name, ...r.placement };
+    }),
+  );
+  return { review: combined, ready: placements.map((p) => p.name), placements };
 }

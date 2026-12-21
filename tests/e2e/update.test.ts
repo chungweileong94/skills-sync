@@ -221,13 +221,16 @@ test("Vercel tracked status cannot conceal changes to project file modes or igno
   const tty = terminal(laptop, 110);
   try {
     await tty.wait("Installed");
-    await tty.press("p", "release-notes · tracked");
+    await tty.press("p", "release-notes");
+    await tty.press("\r", "release-notes · tracked");
+    await tty.press("\x1b", "Installed");
     await tty.press("r", "Local edits");
     await tty.press("\r", "Installed");
     chmodSync(file, 0o644);
     writeFileSync(join(root, "metadata.json"), '{"mine":true}');
     await tty.press("R", "Refreshed");
-    await tty.wait("release-notes · tracked");
+    await tty.press("\r", "release-notes · tracked");
+    await tty.press("\x1b", "Installed");
     await tty.press("i", "Choose agents");
     await tty.press("\r", "Local edits");
     expect(readFileSync(file, "utf8")).toBe(initially);

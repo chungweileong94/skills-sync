@@ -224,7 +224,9 @@ test("renamed skills disclose the upstream name on review and show both identiti
   renamed(laptop, "release-notes");
   const tty = terminal(laptop, 104);
   try {
-    await tty.wait("alias · tracked");
+    await tty.wait("❯ [ ] alias");
+    await tty.press("\r", "alias · tracked");
+    await tty.press("\x1b", "Enter inspect");
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
     await tty.press(" ", "1 selected");
@@ -260,7 +262,7 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
   laptop.cli("peers", "add", "studio");
   const tty = terminal(laptop, 104);
   try {
-    await tty.wait("MACHINES");
+    await tty.wait("+ Add machine");
     await tty.wait("This Mac");
     await tty.wait("desktop");
     await tty.press("\t", "Enter choose");
@@ -271,9 +273,11 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     const compact = await tty.waitFrame("q quit");
     expect(compact).toContain("Installed");
     expect(compact).toContain("Tab Macs");
-    expect(compact).toContain("MACHINES");
+    expect(compact).toContain("+ Add machine");
     await tty.press("\t", "MACHINES");
     await tty.press("j", "desktop");
+    await tty.press("\r", "No skills here");
+    await tty.press("S", "Sync from");
     await tty.press("\r", "Push ·");
     await tty.wait("desktop");
     await tty.wait("From");
@@ -341,11 +345,13 @@ test("paging accounts for machine and skill headers, target agents and details",
   writeFileSync(join(laptop.home, ".config/skills-sync/config.json"), JSON.stringify({ peers }));
   const tty = terminal(laptop, 104);
   try {
-    await tty.wait("MACHINES");
+    await tty.wait("+ Add machine");
     await tty.press("\t", "Enter choose");
     await tty.press("\x1b[6~", "6/33");
     await tty.press("\x1b[5~", "1/33");
     await tty.press("j", "2/33");
+    await tty.press("\r", "No skills here");
+    await tty.press("S", "Sync from");
     await tty.press("\r", "TARGET AGENTS");
     await tty.wait("1/30");
     await tty.press("\x1b[6~", "9/30");

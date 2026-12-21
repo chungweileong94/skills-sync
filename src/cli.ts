@@ -144,8 +144,9 @@ async function main() {
         (action === "add" || action === "remove"),
       "Use peers add or peers remove with a valid SSH alias.",
     );
+    const label = config.peers.find((p) => p.host === host)?.label;
     config.peers = config.peers.filter((p) => p.host !== host);
-    if (action === "add") config.peers.push({ host, launcher: !!values.launcher });
+    if (action === "add") config.peers.push({ host, label, launcher: !!values.launcher });
     await saveSettings(config);
     console.info((action === "add" ? "Saved " : "Removed ") + host);
     return;

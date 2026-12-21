@@ -28,7 +28,9 @@ test("missing commit repair previews, cancels and records only verified metadata
   const target = readlinkSync(link);
   const tty = terminal(laptop, 70);
   try {
-    expect(await tty.wait("no commit")).toMatch(/❯ .*no commit.*│/);
+    expect(await tty.waitFrame("Missing on desktop")).toMatch(
+      /❯ \[ \] release-notes.*− desktop.*no commit.*│/,
+    );
     await tty.press("\r", "m repair commit");
     await tty.press("m", "Find matching commit");
     await tty.press("\r", "Repair missing commit");

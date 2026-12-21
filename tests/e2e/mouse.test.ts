@@ -17,14 +17,16 @@ test("click rows and shortcut labels, scroll, and release mouse tracking on exit
     await tty.wait("q quit");
     expect(tty.raw()).toContain("\x1b[?1000h");
     await tty.press("\x1b[<65;10;11M", "2/2");
-    await tty.press(click(7, 11), "f follow upstream");
+    await tty.press(click(10, 11), "1 selected");
+    await tty.press(click(10, 11), "Enter inspect");
+    await tty.press("\r", "f follow upstream");
     expect(tty.text()).toContain("release-notes · tracked");
     await tty.press(click(26, 22), "Remove · release-notes");
     await tty.press(click(3, 22) + "\x1b", "Enter inspect");
     expect(existsSync(laptop.file("release-notes"))).toBe(true);
-    await tty.press(click(3, 22), "Enter choose");
+    await tty.press(click(58, 14), "Enter choose");
     await tty.press(click(7, 5), "Tab Macs");
-    await tty.press(click(24, 22), "Add a skill");
+    await tty.press(click(40, 4), "Add a skill");
     await tty.press(click(12, 7) + "abc", "abc");
     expect(tty.text()).not.toContain("[<");
     await tty.press("\x1b", "Installed");
@@ -35,14 +37,15 @@ test("click rows and shortcut labels, scroll, and release mouse tracking on exit
   }
 });
 
-test("click a sidebar peer and mark sync rows without confirming writes", async () => {
+test("click a machine tab and mark sync rows without confirming writes", async () => {
   const { laptop, desktop, one } = machines();
   laptop.install("release-notes", one);
   const tty = terminal(laptop, 120);
   try {
     await tty.wait("Tab machines");
-    const connecting = await tty.press(click(9, 6), "Connecting to desktop");
-    expect(connecting).toMatch(/╭─ MACHINES .*╭─ Skill details/);
+    await tty.press(click(100, 1), "No skills here");
+    const connecting = await tty.press("S", "Connecting to desktop");
+    expect(connecting).toContain("⇄ Skills Sync");
     expect(connecting).toContain("╭─ In progress");
     await tty.wait("Push ·");
     const comparison = await tty.waitFrame("Enter review");
@@ -56,7 +59,7 @@ test("click a sidebar peer and mark sync rows without confirming writes", async 
     await tty.press(click(12, 11), "0 selected");
     await tty.press(click(12, 11), "1 selected");
     await tty.press(click(62, 22), "Review push");
-    await tty.press(click(5, 22) + click(47, 22), "Enter review");
+    await tty.press(click(5, 22) + "\x1b", "Enter review");
     expect(existsSync(desktop.file("release-notes"))).toBe(false);
     tty.resize(80);
     expect(await tty.waitFrame("Tab Macs")).toMatch(/╭─ MACHINES .*╭─ Skill details/);
@@ -76,7 +79,8 @@ test("skill tabs survive a resize and review only the selected skill", async () 
   const tty = terminal(laptop);
   try {
     await tty.wait("Enter inspect");
-    await tty.press(click(47, 5), "Installation");
+    await tty.press("\r", "Skill details");
+    await tty.press(click(18, 5), "Installation");
     await tty.wait("p Paths");
     tty.resize(54);
     await tty.waitFrame("Installation");
@@ -122,3 +126,34 @@ test("narrow details distinguish long skills and SSH aliases before connecting",
     tty.stop();
   }
 });
+
+test("every checkbox cell toggles selection and action dialog controls work in place", async () => {
+  const { laptop, one } = machines();
+  laptop.install("release-notes", one);
+  const tty = terminal(laptop, 110);
+  try {
+    await tty.wait("Enter inspect");
+    await tty.press(click(8, 9), "1 selected");
+    await tty.press(click(8, 9), "Enter inspect");
+    for (const col of [5, 6, 7]) {
+      await tty.press(click(col, 11), "1 selected");
+      await tty.press(click(col, 11), "Enter inspect");
+    }
+    await tty.press("\r", "Enter actions");
+    await tty.press("\r", "Review removal");
+    await tty.press(click(57, 15), "Enter actions");
+    await tty.press("\r", "Review removal");
+    await tty.press("k", "Review removal");
+    await tty.press(click(44, 15), "Remove · release-notes");
+    await tty.press("\x1b", "Enter inspect");
+    tty.resize(60);
+    await tty.waitFrame("Missing on desktop");
+    for (const col of [5, 6, 7]) {
+      await tty.press(click(col, 12), "1 selected");
+      await tty.press(click(col, 12), "Enter inspect");
+    }
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+}, 60000);

@@ -1,3 +1,4 @@
+import { display } from "./machines.ts";
 import type { Inventory, Skill } from "../skills/inventory.ts";
 import { check, message } from "../common.ts";
 import { settings, type Peer } from "../config.ts";
@@ -15,7 +16,7 @@ async function preview(
   operation: Operation,
   signal: AbortSignal,
 ): Promise<Target> {
-  const { host } = peer;
+  const host = display(peer);
   // Bound a stalled checkout well below the five-minute preview lifetime.
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 90_000);
@@ -208,7 +209,7 @@ export async function offerSync(
       : "Choose machines to receive " +
         skill.commit.slice(0, 10) +
         ". The local update is complete.",
-    items: peers.map((peer) => ({ id: peer.host, label: peer.host, selectable: true })),
+    items: peers.map((peer) => ({ id: peer.host, label: display(peer), selectable: true })),
     selected: [],
     bulk: peers.map((peer) => peer.host),
     hint: "Space select   x all   Enter review   Esc skip",

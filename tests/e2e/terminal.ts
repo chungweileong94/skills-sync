@@ -27,7 +27,9 @@ export function terminal(machine: Machine, columns = 80) {
   // Ink prints the app header at the start of every full frame.
   function frame() {
     const output = text();
-    return output.slice(output.lastIndexOf("\n skills-sync ") + 1);
+    return output.slice(
+      Math.max(output.lastIndexOf("\n skills-sync "), output.lastIndexOf("\n ⇄ Skills Sync")) + 1,
+    );
   }
   async function wait(fragment: string, read = text) {
     const until = Date.now() + 8500;
@@ -44,7 +46,7 @@ export function terminal(machine: Machine, columns = 80) {
     // Overlays keep the workspace title and rows visible. Require its own
     // shortcuts in the same redraw before driving that workspace again.
     const footer = ["Installed", "No skills here", "no commit"].includes(expected)
-      ? "a add"
+      ? "q quit"
       : ["Push ·", "Pull ·"].includes(expected)
         ? "Space mark"
         : undefined;

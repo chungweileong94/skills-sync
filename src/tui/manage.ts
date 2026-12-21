@@ -1,11 +1,19 @@
+import { remoteBatch, type Remote } from "./machines.ts";
 import { searchSkills, type SkillSource } from "skills";
 import { check, clean, namePattern, slugPattern, unique } from "../common.ts";
 import { checkUpdates } from "../skills/cli.ts";
-import { agentRoot, suggestedAgents, type Inventory, type Skill } from "../skills/inventory.ts";
+import {
+  agentRoot,
+  requireSkill,
+  suggestedAgents,
+  type Inventory,
+  type Skill,
+} from "../skills/inventory.ts";
 import {
   follow,
   prepareAdd,
   prepareChange,
+  prepareBatch,
   prepareRestore,
   prepareRepair,
   type Review,
@@ -15,7 +23,23 @@ import { githubUrl, openSource } from "../skills/sources.ts";
 import { offerSync } from "./update-sync.ts";
 import { Back, type Terminal } from "./terminal.ts";
 
-async function pickAgents(ui: Terminal, inv: Inventory) {
+async function pickAgents(ui: Terminal, inv: Inventory, remote?: Remote) {
+  if (remote) {
+    const ids = remote.manifest.agents.filter((id) => id !== "eve");
+    check(ids.length, "No supported agents on this machine.");
+    const a = await ui.ask({
+      kind: "menu",
+      title: "Choose agents",
+      note: ui.scope,
+      selected: ids,
+      bulk: ids,
+      items: ids.map((id) => ({ id, label: id, selectable: true })),
+      hint: "Space select   x all   Enter review   Esc cancel",
+    });
+    if (a.key === "esc") throw new Back();
+    check(a.selected.length, "Choose at least one agent.");
+    return a.selected;
+  }
   const supported = inv.allowed.filter((id) => id !== "eve");
   check(
     supported.length,
@@ -57,17 +81,20 @@ async function pickAgents(ui: Terminal, inv: Inventory) {
 async function resolveInput(
   ui: Terminal,
   inv: Inventory,
+  remote = false,
 ): Promise<{ source: SkillSource; focus?: string }> {
   const reply = await ui.ask({
     kind: "prompt",
     title: "Add a skill",
-    note: "Enter a search query or a source",
+    note: remote
+      ? ui.scope + " · Search or enter a GitHub repository"
+      : "Enter a search query or a source",
     lines: [
       "",
       "  react                Search skills.sh",
       "  owner/repository     Browse a GitHub repository",
-      "  ./my-skills          Browse local files",
-      "  https://…            Resolve a URL",
+      remote ? "  Default-branch GitHub sources only" : "  ./my-skills          Browse local files",
+      remote ? "" : "  https://…            Resolve a URL",
     ],
     hint: "Enter continue   Ctrl+U clear   Esc cancel",
   });
@@ -99,8 +126,23 @@ async function resolveInput(
       repo && slugPattern.test(repo) && !extra.length && (!selector || namePattern.test(selector)),
       "Enter this source directly to inspect it.",
     );
-    input = githubUrl(repo) + (selector ? "#@" + selector : "");
+    input = remote ? repo : githubUrl(repo) + (selector ? "#@" + selector : "");
     focus = hit.name;
+  }
+  if (remote) {
+    const repo = input
+      .replace(/^https:\/\/github\.com\//, "")
+      .replace(/\.git(?=@|$)/, "")
+      .split("@");
+    check(
+      repo[0] &&
+        slugPattern.test(repo[0]) &&
+        repo.length <= 2 &&
+        (!repo[1] || namePattern.test(repo[1])),
+      "Use owner/repository or owner/repository@skill.",
+    );
+    focus = focus ?? repo[1];
+    input = githubUrl(repo[0]);
   }
   const source = await ui.busy(
     "Resolving " + input,
@@ -110,38 +152,106 @@ async function resolveInput(
   return { source, focus: focus ?? input.split("@").at(1) };
 }
 
-async function add(ui: Terminal, inv: Inventory) {
-  const { source, focus } = await resolveInput(ui, inv);
+export async function add(ui: Terminal, inv: Inventory, remote?: Remote) {
+  const handles: SkillSource[] = [];
+  const basket = new Map<string, SkillSource>();
+  const installed = new Set(
+    (remote ? remote.manifest.skills : inv.skills).map((s) => s.name.toLowerCase()),
+  );
   try {
-    const answer = await ui.ask({
-      kind: "menu",
-      title: "Choose a skill",
-      note: source.source.input,
-      split: true,
-      focus,
-      items: source.skills.map((s) => ({
-        id: s.name,
-        label: s.name,
-        meta: s.path,
-        tag: s.duplicates ? "Ambiguous" : "",
-        tone: s.duplicates ? "yellow" : undefined,
-        details: [s.name, s.description, s.path ?? "", ...inv.warnings],
-      })),
-      empty: "No skills found in this source.",
-      hint: "↑↓ move   Enter choose agents   Esc cancel",
-    });
-    if (answer.key === "esc" || !answer.id) throw new Back();
-    const name = answer.id;
-    const agents = await pickAgents(ui, inv);
-    const review = await ui.busy("Verifying staged files", () =>
-      prepareAdd(inv, source, name, agents),
+    for (;;) {
+      const { source, focus } = await resolveInput(ui, inv, !!remote);
+      handles.push(source);
+      const available = source.skills
+        .filter((s) => !s.duplicates && !installed.has(s.name.toLowerCase()))
+        .map((s) => s.name);
+      const answer = await ui.ask({
+        kind: "menu",
+        title: "Choose a skill",
+        note: source.source.input + " · " + basket.size + " queued",
+        split: true,
+        focus,
+        selected: available.filter((n) => basket.get(n)?.source.input === source.source.input),
+        bulk: available,
+        items: source.skills.map((s) => ({
+          id: s.name,
+          label: s.name,
+          meta: s.path,
+          selectable: available.includes(s.name),
+          tag: s.duplicates ? "Ambiguous" : available.includes(s.name) ? "" : "Installed",
+          details: [s.name, s.description, s.path ?? "", ...inv.warnings],
+        })),
+        empty: "No skills found in this source.",
+        hint: "Space mark  x all  + search more  Enter choose agents  Esc cancel",
+        actions: "+",
+      });
+      if (answer.key === "esc") throw new Back();
+      for (const n of available)
+        if (basket.get(n)?.source.input === source.source.input && !answer.selected.includes(n))
+          basket.delete(n);
+      const selected = answer.selected.length
+        ? answer.selected
+        : answer.id && available.includes(answer.id)
+          ? [answer.id]
+          : [];
+      for (const name of selected) {
+        const previous = basket.get(name);
+        check(
+          !previous || previous.source.input === source.source.input,
+          "Duplicate skill · " + name,
+        );
+        basket.set(name, source);
+      }
+      if (answer.key !== "+") break;
+    }
+    check(basket.size, "Select an available skill.");
+    const agents = await pickAgents(ui, inv, remote);
+    if (remote) {
+      const sources = [...basket].map(([name, handle]) => {
+        const { type, url, commit, ref } = handle.source;
+        const repo = url.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
+        check(
+          type === "github" && commit && !ref && url === githubUrl(repo),
+          "Remote installs require a default-branch GitHub repository.",
+        );
+        return { repo, commit, name };
+      });
+      return await remoteBatch(ui, remote, { action: "install", agents, sources });
+    }
+    const jobs = [...basket].map(([name, source]) => ({
+      name,
+      prepare: () => prepareAdd(inv, source, name, agents),
+    }));
+    const review = await ui.busy("Verifying staged files", async (signal) =>
+      jobs.length === 1 && jobs[0]
+        ? jobs[0].prepare()
+        : (await prepareBatch(inv, jobs, "Install", signal)).review,
     );
     await confirm(ui, review);
   } finally {
-    await source.dispose();
+    await Promise.all(handles.map((s) => s.dispose()));
   }
 }
 
+export async function batch(
+  ui: Terminal,
+  inv: Inventory,
+  names: string[],
+  action: "remove" | "update",
+) {
+  const { review } = await ui.busy("Verifying " + names.length + " skills", (signal) =>
+    prepareBatch(
+      inv,
+      names.map((name) => ({
+        name,
+        prepare: () => prepareChange(inv, requireSkill(inv, name), action, signal),
+      })),
+      action === "update" ? "Update" : "Remove",
+      signal,
+    ),
+  );
+  await confirm(ui, review);
+}
 async function confirm(ui: Terminal, review: Review) {
   try {
     const answer = await ui.ask({
@@ -242,6 +352,10 @@ export const quickHelp = [
   "  a           Search skills.sh or enter a source",
   "  c / C       Check the selected skill / all skills",
   "  u           Update the selected skill through Vercel",
+  "  Space / x   Mark one / all visible skills · Enter for batch actions",
+  "  U           Review updating every installed skill",
+  "  M           Edit machine label or remove the saved connection",
+  "  S           Sync from another machine",
   "  m           Repair a missing commit for a global GitHub skill",
   "  f           Follow the original upstream of a pinned skill",
   "  r           Remove all local placements after review",

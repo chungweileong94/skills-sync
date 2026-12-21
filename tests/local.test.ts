@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { fixture, sandbox, suiteRoot } from "./sandbox.ts";
 import { inventory, requireSkill } from "../src/skills/inventory.ts";
-import { prepareAdd, prepareChange, prepareRestore } from "../src/skills/manage.ts";
+import { prepareAdd, prepareBatch, prepareChange, prepareRestore } from "../src/skills/manage.ts";
 import { inspect, treeDigest } from "../src/skills/content.ts";
 import { openSource } from "../src/skills/sources.ts";
 import { stateDir } from "../src/config.ts";
@@ -318,4 +318,37 @@ test("credentialed and signed URLs fail before resolving or writing in either sc
     expect(after.generation).toBe(before.generation);
     expect(after.skills).toEqual(before.skills);
   }
+});
+
+test("a batch rechecks later files after an earlier write", async () => {
+  const project = sandbox();
+  for (const name of ["first", "later"]) {
+    const { review } = await prepare(project, name);
+    await review.apply();
+    await review.dispose();
+  }
+  const inv = await inventory("project", project);
+  const later = join(requireSkill(inv, "later").path, "SKILL.md");
+  const { review } = await prepareBatch(
+    inv,
+    ["first", "later"].map((name) => ({
+      name,
+      prepare: async () => {
+        const part = await prepareChange(inv, requireSkill(inv, name), "remove");
+        if (name === "first") {
+          const run = part.run;
+          part.run = async (...args) => {
+            const result = await run(...args);
+            await appendFile(later, "concurrent edit");
+            return result;
+          };
+        }
+        return part;
+      },
+    })),
+    "Remove",
+  );
+  await expect(review.apply()).rejects.toThrow(/changed since review|Local changes/);
+  expect(await readFile(later, "utf8")).toContain("concurrent edit");
+  await review.dispose();
 });

@@ -65,6 +65,7 @@ test("a verified update can replace and install just this skill across two machi
 
 test("cancelling a selected push keeps the local update and does not contact other peers", async () => {
   const { laptop, desktop, studio } = group();
+  laptop.env.SKILLS_SYNC_PREFETCH = "0";
   const log = join(laptop.home, "calls");
   const bin = join(laptop.home, "bin/ssh");
   writeFileSync(
@@ -156,6 +157,7 @@ test("removal is local by default and never connects without opting in", async (
   const { laptop, desktop, one } = machines();
   laptop.install(name, one);
   desktop.install(name, one);
+  laptop.env.SKILLS_SYNC_PREFETCH = "0";
   const ssh = join(laptop.home, "bin/ssh");
   writeFileSync(ssh, '#!/bin/sh\ntouch "$HOME/contacted"\nexit 1\n');
   const tty = terminal(laptop);
@@ -245,3 +247,63 @@ test("cancelling a verified removal leaves the remote copy intact", async () => 
     tty.stop();
   }
 });
+
+test("Sync from another saved machine sends only the reviewed skill to the active remote", async () => {
+  const { laptop, desktop, studio } = group();
+  desktop.install("test-review");
+  const tty = terminal(laptop, 112);
+  try {
+    await tty.wait("Enter inspect");
+    await tty.press("\t", "Enter choose");
+    await tty.press("j", "desktop");
+    await tty.press("j", "studio");
+    await tty.press("\r", "No skills here");
+    await tty.press("S", "Sync from");
+    await tty.press("j", "2/2");
+    await tty.press("\r", "Push ·");
+    await tty.wait("desktop → studio");
+    await tty.press("j", "2/2");
+    await tty.press(" ", "1 selected");
+    await tty.press("\r", "1 verified");
+    await tty.press("y", "Sync verified");
+    expect(existsSync(studio.file("test-review"))).toBe(true);
+    expect(existsSync(laptop.file("test-review"))).toBe(false);
+    expect(existsSync(studio.file(name))).toBe(false);
+    await tty.press("\r", "q quit");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+}, 60000);
+
+test("a slow second peer updates the active remote's missing indicator in compact and wide layouts", async () => {
+  const { laptop } = group();
+  const bin = join(laptop.home, "bin/ssh");
+  writeFileSync(
+    bin,
+    readFileSync(bin, "utf8").replace(
+      "exec /usr/bin/ssh",
+      [
+        'case "$*" in *" studio "*)',
+        'while [ ! -f "$HOME/release-studio" ]; do sleep .1; done;; esac',
+        "exec /usr/bin/ssh",
+      ].join("\n"),
+    ),
+  );
+  const tty = terminal(laptop, 110);
+  try {
+    await tty.wait("Enter inspect");
+    await tty.press("\t", "Enter choose");
+    await tty.press("j", "desktop");
+    await tty.press("\r", "q quit");
+    expect(await tty.waitFrame("Sync agents")).not.toContain("Missing on studio");
+    writeFileSync(join(laptop.home, "release-studio"), "");
+    expect(await tty.waitFrame("Missing on studio")).toContain("− studio");
+    tty.resize(60);
+    expect(await tty.waitFrame("Missing on studio")).toContain("− studio");
+    await tty.finish();
+  } finally {
+    writeFileSync(join(laptop.home, "release-studio"), "");
+    tty.stop();
+  }
+}, 60000);

@@ -1,5 +1,5 @@
 import { shorten, wrap } from "./text.ts";
-import { Panel } from "./panes.tsx";
+import { Panel, missingOn } from "./panes.tsx";
 import { Text, Box } from "ink";
 import { clean, unique } from "../common.ts";
 import type { Skill } from "../skills/inventory.ts";
@@ -73,7 +73,8 @@ export function skillPage(
               : "";
   const picking = tab === 2 && !blocked;
   if (picking) {
-    for (const host of peers) rows.push({ text: shorten(host, room - 6), host });
+    for (const host of peers)
+      rows.push({ text: shorten(menu.machines?.labels?.[host] ?? host, room - 6), host });
   } else if (tab === 2) {
     addHint(blocked);
   } else if (tab === 1) {
@@ -91,6 +92,8 @@ export function skillPage(
       const parts = wrap([value], room - 11);
       for (const [i, text] of parts.entries()) rows.push({ label: i ? "" : label, text, tone });
     };
+    const absent = missingOn(menu, skill.name);
+    if (absent) add(absent, "magenta");
     if (skill.description) add(skill.description);
     add("");
     field("Source", skill.source ?? "Local skill · untracked");
@@ -99,7 +102,7 @@ export function skillPage(
     add("Agents · " + (agents.join(", ") || "None detected"));
     add("");
     add("Revision " + "─".repeat(Math.max(0, room - 9)), "magenta", true);
-    field("Installed", commit ?? "No recorded commit", commit ? "cyan" : "yellow");
+    field("Installed", commit ?? "no commit recorded", commit ? "cyan" : "yellow");
     if (canRepair(skill)) addHint("Press m to repair the missing commit.");
     if (ref) field("Tracking", ref === commit ? "Pinned to this revision" : ref);
     else if (skill.lock?.sourceType === "github") field("Tracking", "Default branch");

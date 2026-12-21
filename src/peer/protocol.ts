@@ -1,3 +1,4 @@
+import { PeerBatch, batchRequest, batchPreview } from "./batch.ts";
 import { execFileSync } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { version } from "skills";
@@ -24,6 +25,8 @@ export function hello() {
   return { protocol, engine: version, node: process.versions.node, git } as const;
 }
 export const responses = {
+  previewBatch: batchPreview,
+  applyBatch: z.literal(true),
   hello: helloSchema,
   inventory: manifestSchema,
   plan: reviewSchema,
@@ -33,6 +36,8 @@ export const responses = {
   cancel: z.literal(true),
 };
 export const requestSchema = z.discriminatedUnion("type", [
+  batchRequest,
+  z.strictObject({ type: z.literal("applyBatch"), id: z.uuid(), selected: names }),
   z.strictObject({
     type: z.literal("hello"),
     protocol: z.literal(protocol),
@@ -88,6 +93,7 @@ export async function* frames(stream: Readable) {
 }
 
 export class Service {
+  private batch = new PeerBatch();
   private ready = false;
   private removal = new RemovalPlan();
   private signal?: AbortSignal;
@@ -105,6 +111,10 @@ export class Service {
     }
     check(this.ready, "Handshake required");
     switch (req.type) {
+      case "previewBatch":
+        return this.batch.prepare(req, this.signal);
+      case "applyBatch":
+        return this.batch.apply(req.id, req.selected);
       case "inventory":
         return (await snapshot()).manifest;
       case "planRemoval":
@@ -123,6 +133,7 @@ export class Service {
     }
   }
   async close() {
+    await this.batch.cancel();
     await this.removal.cancel();
     await this.destination.cancel();
   }

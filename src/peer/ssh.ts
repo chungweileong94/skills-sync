@@ -107,9 +107,15 @@ export class SshConnection {
     check(!this.closed && !this.busy, "SSH session unavailable. Compare again.");
     const line = encode(requestSchema.parse(request));
     this.busy = true;
-    const writing = request.type === "apply" || request.type === "applyRemoval";
+    const writing =
+      request.type === "applyBatch" || request.type === "apply" || request.type === "applyRemoval";
     const timeout =
-      writing || request.type === "plan" || request.type === "planRemoval" ? 300_000 : 30_000;
+      writing ||
+      request.type === "previewBatch" ||
+      request.type === "plan" ||
+      request.type === "planRemoval"
+        ? 300_000
+        : 30_000;
     const timer = setTimeout(() => {
       this.error = "SSH request timed out";
       this.close();

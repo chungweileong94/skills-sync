@@ -1,3 +1,4 @@
+import { display, label } from "./machines.ts";
 import { hostname } from "node:os";
 import { check, message } from "../common.ts";
 import { hostSchema, saveSettings, settings, type Peer } from "../config.ts";
@@ -7,24 +8,34 @@ import { Back, Quit, type Item, type Machines, type Terminal } from "./terminal.
 
 // Empty string (local) and '+' (add) cannot be SSH aliases.
 export async function machineList(active = ""): Promise<Machines> {
-  const peers = (await settings()).peers.map((p) => p.host);
+  const config = await settings();
+  const peers = config.peers.map((p) => p.host);
   if (active && !peers.includes(active)) peers.push(active);
-  return { local: hostname(), hosts: ["", ...new Set(peers), "+"], active, agents: [] };
+  return {
+    labels: Object.fromEntries([
+      ["", config.localLabel ?? "This Mac"],
+      ...config.peers.map((p) => [p.host, p.label ?? p.host]),
+    ]),
+    local: hostname(),
+    hosts: ["", ...new Set(peers), "+"],
+    active,
+    agents: [],
+  };
 }
 
-async function choosePeer(ui: Terminal, host?: string): Promise<Peer> {
+export async function choosePeer(ui: Terminal, host?: string, from = false): Promise<Peer> {
   const config = await settings();
   const answer =
     host !== undefined
       ? { key: "enter", id: host }
       : await ui.ask({
           kind: "menu",
-          title: "Sync global skills",
+          title: from ? "Sync from" : "Sync global skills",
           note: "Choose a verified SSH alias or a Tailscale hostname.",
           items: [
             ...config.peers.map((p) => ({
               id: p.host,
-              label: p.host,
+              label: display(p),
               tag: p.launcher ? "Launcher" : "SSH",
             })),
             { id: "+", label: "Add a peer…" },
@@ -44,13 +55,13 @@ async function choosePeer(ui: Terminal, host?: string): Promise<Peer> {
       "Verify the SSH host key first. The peer must have Skills Sync installed.",
       "No keys, network settings or remote files will be changed by pairing.",
     ],
-    hint: "Enter save and connect   Esc cancel",
+    hint: "Enter choose label   Esc cancel",
   });
   if (input.key === "esc") throw new Back();
   check(input.text && hostSchema.safeParse(input.text).success, "Enter a valid SSH alias.");
   const existing = config.peers.find((p) => p.host === input.text);
   if (existing) return existing;
-  const peer = { host: input.text, launcher: false };
+  const peer = { host: input.text, label: await label(ui, config, input.text), launcher: false };
   await saveSettings({ ...config, peers: [...config.peers, peer] });
   return peer;
 }
@@ -98,35 +109,72 @@ function item(row: Row): Item {
   };
 }
 
-export async function sync(ui: Terminal, host?: string) {
-  let direction: Direction = "push";
+export async function sync(
+  ui: Terminal,
+  host?: string,
+  direction: Direction = "push",
+  marked: string[] = [],
+) {
+  let other: Peer | undefined;
+  if (host) {
+    const config = await settings();
+    const peers = config.peers.filter((p) => p.host !== host);
+    if (peers.length) {
+      const choice = await ui.ask({
+        kind: "menu",
+        title: direction === "push" ? "Sync from" : "Sync to",
+        note: ui.scope,
+        items: [
+          { id: "", label: config.localLabel ?? "This Mac" },
+          ...peers.map((p) => ({ id: p.host, label: display(p) })),
+        ],
+        hint: "Enter compare   Esc cancel",
+      });
+      if (choice.key === "esc") throw new Back();
+      other = peers.find((p) => p.host === choice.id);
+    }
+  }
   for (;;) {
-    const peer = await choosePeer(ui, host);
-    const next = await comparePeer(ui, peer, direction);
-    if (!next?.host) return;
+    const peer = await choosePeer(ui, host, direction === "pull");
+    const next = await comparePeer(ui, peer, direction, marked, other);
+    marked = [];
+    if (!next) return;
+    if (!next.host) return "local" as const;
     host = next.host;
     direction = next.direction;
   }
 }
 
-async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
+async function comparePeer(
+  ui: Terminal,
+  peer: Peer,
+  direction: Direction,
+  marked: string[],
+  other?: Peer,
+) {
   const machines = await machineList(peer.host);
   const session = await ui.busy(
     "Connecting to " + peer.host,
-    (signal) => SyncSession.connect(peer, signal),
+    (signal) => SyncSession.connect(peer, signal, other),
     (connection) => connection.close(),
   );
   try {
     session.direction = direction;
     let query = "";
-    let selected: string[] = [];
+    let selected = session.rows
+      .filter((row) => marked.includes(row.name) && selectable(row))
+      .map((row) => row.name);
     let focus: string | undefined;
     for (;;) {
       const push = session.direction === "push",
-        here = hostname();
+        here = other
+          ? display(other)
+          : machines.labels?.[""] === "This Mac"
+            ? hostname()
+            : machines.labels?.[""];
       const route = push
-        ? "Push · " + here + " → " + peer.host
-        : "Pull · " + peer.host + " → " + here;
+        ? "Push · " + here + " → " + display(peer)
+        : "Pull · " + display(peer) + " → " + here;
       const rows = session.rows.filter((row) =>
         [
           row.name,
@@ -147,7 +195,11 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
       const answer = await ui.ask({
         kind: "menu",
         title: route,
-        machines: { ...machines, agents: session.to.agents },
+        machines: {
+          ...machines,
+          hosts: other ? [peer.host] : machines.hosts,
+          agents: session.to.agents,
+        },
         focus,
         selected,
         comparison: true,

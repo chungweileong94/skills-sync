@@ -13,11 +13,19 @@ export const hostSchema = z
     /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.-]*$/,
     "Expected an SSH alias or user@host",
   );
+export const labelSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u);
 export const peerSchema = z.strictObject({
   host: hostSchema,
+  label: labelSchema.optional(),
   launcher: z.boolean().default(false),
 });
 const settingsSchema = z.strictObject({
+  localLabel: labelSchema.optional(),
   peers: z.array(peerSchema).max(100).default([]),
   agents: z.array(agentId).max(100).default([]),
 });

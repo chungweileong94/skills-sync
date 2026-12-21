@@ -10,13 +10,15 @@ skills-sync doctor
 skills-sync
 ```
 
-Press **a** to search [skills.sh](https://skills.sh) or enter a source such as `owner/repo@skill` or `./skills`. Select agents with **Space**, press **Enter** to review the affected directories, then **y** to install. Inspect unfamiliar skills before trusting them.
+Press **a** to search [skills.sh](https://skills.sh) or enter a source such as `owner/repo@skill` or `./skills`. Mark skills with **Space** or **x** for all available skills in the repository. Use **+** to queue the selection and search another source. Press **Enter** to continue with marked skills or the current row. Select agents with **Space**, press **Enter** to review the affected directories, then **y** to install. Inspect unfamiliar skills before trusting them.
 
 Skills Sync opens your global inventory by default. Run `skills-sync --project` in a project directory to start there instead.
 
-Press **Enter** on a skill to open its details. Use **←** and **→** or click a tab to switch between **Overview** (source and revision), **Paths** (agent installations), and **Sync** (send this skill to saved machines). On wider terminals, press **Enter** again in Overview or Paths to open the actions dialog. In Sync, select machines with **Space**, press **Enter** to review, then **y** to apply. **Esc** returns to the list.
+Use **Space** or click a checkbox to mark skills. **x** toggles the visible rows. Marks survive inventory filtering. **Enter** opens the batch actions, while **Esc** clears the marks. **U** checks every installed skill in this scope, including hidden rows, and opens one review for eligible updates. Pinned revisions keep their recorded ref. Review skipped skills before confirming. If a batch stops partway through, earlier changes can remain. Refresh with **R** before retrying.
 
-In terminals with mouse support, click a skill to inspect it, a machine to connect, or a checkbox row to toggle selection. You can also click footer shortcuts and scroll with the wheel. Press **y** on the keyboard to confirm changes.
+Press **Enter** on an unmarked skill to open its details. On a remote machine, press **Enter** again to choose an action. For local skills, use **←** and **→** or click a tab to switch between **Overview** (source and revision), **Paths** (agent installations), and **Sync** (send this skill to saved machines). On wider terminals, press **Enter** again in Overview or Paths to open the actions dialog. In Sync, select machines with **Space**, press **Enter** to review, then **y** to apply. **Esc** returns to the list.
+
+In terminals with mouse support, click anywhere on a skill row to toggle selection, or click a machine tab to switch. Press **Enter** with no marks to inspect the focused skill. The **/** filter updates the list as you type. Press **Enter** to keep it or **Esc** to cancel. You can also click shortcuts inside dialogs or the workspace footer and scroll with the wheel. Press **y** on the keyboard to confirm changes.
 
 ## Keyboard shortcuts
 
@@ -27,6 +29,11 @@ In terminals with mouse support, click a skill to inspect it, a machine to conne
 | /              | Filter the list                                             |
 | a              | Add a skill                                                 |
 | c / C          | Check one skill or all skills for updates                   |
+| Space / x      | Toggle one skill or all visible skills                      |
+| U              | Review updates for all installed skills                     |
+| M              | Edit a machine label or forget a saved machine              |
+| S / s          | Sync from another machine or send to one                    |
+| R              | Refresh the inventory                                       |
 | u              | Update the selected skill using Vercel Skills               |
 | m              | Repair a missing commit for a global GitHub skill           |
 | f              | Follow the upstream default branch again for a pinned skill |
@@ -42,7 +49,13 @@ The default lockfile is `~/.agents/.skill-lock.json`. If you set `XDG_STATE_HOME
 
 ## Sync between Macs
 
-Sync is optional and runs on demand. It works with global skills tracked on GitHub. For project skills, share `skills-lock.json` through Git.
+Click **+ Add machine** or use **Tab** to choose **Add a peer**. Enter a verified SSH alias and an optional label. **M** works on the active or highlighted machine, even when a saved peer is offline. Forgetting a machine removes its label and saved connection. Installed skills and SSH settings stay intact.
+
+The global inventory reads up to three saved peers at once in the background over SSH. Switching reuses an in-progress read or a result up to 30 seconds old. A purple minus sign shows the missing machine’s label or a count when several are missing, based on the last successful read. Offline peers with no inventory are excluded. Set `SKILLS_SYNC_PREFETCH=0` to connect only on demand. Writes always require separate review.
+
+Remote installs use default-branch GitHub repositories and the receiving machine’s configured agents. Run the same release on both ends. Use **S** to bring skills into the selected machine or **s** to send skills from it. When two remotes are selected, the receiving machine verifies and fetches the selected revisions directly.
+
+Sync runs on demand. It works with global skills tracked on GitHub. For project skills, share `skills-lock.json` through Git.
 
 ### Connect a Mac
 
@@ -82,7 +95,7 @@ Each selected machine must support remote removal and match the skill name, repo
 
 ### Review and apply changes
 
-1. Press **Tab**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.
+1. From the local inventory, press **s**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.
 2. Check **From**, **To**, and the receiving agents. In the split view, switch between Overview, Revisions, and Agents with **←** and **→**. Scroll the details with **J** and **K** or the mouse wheel. Press **d** to switch between push and pull. Changing direction or machines clears your selection.
 3. Press **Space** to mark individual skills. **x** toggles all visible installs and repairs. Select revision changes individually.
 4. Press **Enter** to verify the revisions and review the changes. Press **y** to apply or **Esc** to cancel.
