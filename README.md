@@ -10,6 +10,8 @@ skills-sync doctor
 skills-sync
 ```
 
+Use `ss` as shorthand for any `skills-sync` command, such as `ss doctor` or `ss --project`. On Linux, `ss` may also refer to the socket statistics utility. Run `command -v ss` to check which command your shell uses.
+
 Press **a** to search [skills.sh](https://skills.sh) or enter a source such as `owner/repo@skill` or `./skills`. Mark skills with **Space** or **x** for all available skills in the repository. Use **+** to queue the selection and search another source. Press **Enter** to continue with marked skills or the current row. Select agents with **Space**, press **Enter** to review the affected directories, then **y** to install. Inspect unfamiliar skills before trusting them.
 
 Skills Sync opens your global inventory by default. Run `skills-sync --project` in a project directory to start there instead.

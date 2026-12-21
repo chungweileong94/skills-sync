@@ -7,7 +7,8 @@
     "url": "git+https://github.com/chungweileong94/skills-sync.git"
   },
   "bin": {
-    "skills-sync": "./dist/skills-sync"
+    "skills-sync": "./dist/skills-sync",
+    "ss": "./dist/skills-sync"
   },
   "files": [
     "dist",

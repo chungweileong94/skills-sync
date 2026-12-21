@@ -30,6 +30,7 @@ const usage = [
   "  skills-sync doctor [host]               Check local or remote prerequisites",
   "  skills-sync setup-peer                  Create or refresh the local SSH launcher",
   "",
+  "Alias: ss (for example, ss doctor)",
   "Use a verified SSH alias or user@host. Press ? in the app for shortcuts.",
 ].join("\n");
 

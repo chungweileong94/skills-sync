@@ -65,7 +65,9 @@ try {
       "Refusing a pnpm path outside the temporary prefix: " + path,
     );
   }
-  const command = join(pm("bin", "-g"), "skills-sync");
+  const globalBin = pm("bin", "-g");
+  const command = join(globalBin, "skills-sync");
+  const alias = join(globalBin, "ss");
   // Exercise the same source-only install as a GitHub client, without
   // publishing, relying on a remote, or changing the working repository.
   for (const file of [
@@ -94,15 +96,19 @@ try {
     assert.equal(run(root, command, "--version"), version);
   };
   const manifest = join(stage, "package.json");
-  const prior = { ...pkg, version: "0.0.0-previous" };
+  const prior = { ...pkg, bin: { "skills-sync": "./dist/skills-sync" }, version: "0.0.0-previous" };
   writeFileSync(manifest, JSON.stringify(prior));
   install(prior.version);
   cpSync("package.json", manifest);
   install(pkg.version);
+  assert.equal(run(root, alias, "--version"), pkg.version);
+  assert.equal(run(root, alias, "--help"), run(root, command, "--help"));
+  assert.equal(run(root, alias, "list", "--json"), "[]");
   assert.match(run(root, command, "--help"), /Vercel skills/);
   assert.equal(run(root, command, "list", "--json"), "[]");
   assert.match(run(root, command, "doctor"), /Global · 0 skills/);
   pm("remove", "-g", pkg.name);
+  assert(!existsSync(alias), "Uninstall left the ss alias installed");
   assert(!existsSync(command), "Uninstall left the command installed");
   console.info(
     "Verified Git install, upgrade, inventory, doctor and uninstall in a temporary pnpm home.",
