@@ -124,7 +124,8 @@ async function resolveInput(
       hint: "↑↓ move   Enter inspect source   Esc back",
     });
     if (!picked.id || picked.key === "esc") throw new Back();
-    const hit = skills[Number(picked.id)]!;
+    const hit = skills[Number(picked.id)];
+    check(hit, "Choose a valid search result.");
     const [repo, selector, ...extra] = hit.source.split("@");
     check(
       repo && slugPattern.test(repo) && !extra.length && (!selector || namePattern.test(selector)),
@@ -136,7 +137,7 @@ async function resolveInput(
   const source = await ui.busy(
     "Resolving " + input,
     (signal) => openSource(inv, input, signal),
-    (source) => source.dispose(),
+    (handle) => handle.dispose(),
   );
   return { source, focus: focus ?? input.split("@").at(1) };
 }
@@ -162,9 +163,10 @@ async function add(ui: Terminal, inv: Inventory) {
       hint: "↑↓ move   Enter choose agents   Esc cancel",
     });
     if (answer.key === "esc" || !answer.id) throw new Back();
+    const name = answer.id;
     const agents = await pickAgents(ui, inv);
     const review = await ui.busy("Verifying staged files", () =>
-      prepareAdd(inv, source, answer.id!, agents),
+      prepareAdd(inv, source, name, agents),
     );
     await confirm(ui, review);
   } finally {

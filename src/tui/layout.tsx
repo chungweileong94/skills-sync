@@ -39,7 +39,7 @@ function shorten(value: string, limit: number) {
   if (stringWidth(value) <= limit) return value;
   const prefix = crop(value, Math.min(12, Math.floor(limit / 2))).trimEnd();
   let tail = "";
-  for (const char of Array.from(value).reverse()) {
+  for (const char of Array.from(value).toReversed()) {
     if (stringWidth(prefix + char + tail) > limit) break;
     tail = char + tail;
   }
@@ -82,19 +82,15 @@ function machinePage(m: Machines, height: number) {
   return { agents, lines };
 }
 
-function MachinePane({
-  machines: m,
-  cursor,
-  width,
-  height,
-  compact,
-}: {
+type MachinePaneProps = {
   machines: Machines;
   cursor?: number;
   width: number;
   height: number;
   compact: boolean;
-}) {
+};
+
+function MachinePane({ machines: m, cursor, width, height, compact }: MachinePaneProps) {
   const focused = cursor !== undefined;
   const active = m.hosts.indexOf(m.active);
   const room = width - (compact ? 0 : 3);
@@ -163,17 +159,14 @@ function columnsFor(width: number, checked: boolean, item: Item) {
   return { tag, meta, name: available - meta - tag };
 }
 
-function Row({
-  item,
-  active,
-  checked,
-  width,
-}: {
+type RowProps = {
   item: Item;
   active: boolean;
   checked?: boolean;
   width: number;
-}) {
+};
+
+function Row({ item, active, checked, width }: RowProps) {
   const marker =
     checked === undefined ? "" : item.selectable ? (checked ? "[x] " : "[ ] ") : "  · ";
   const { tag, meta, name } = columnsFor(width, checked !== undefined, item);
@@ -214,21 +207,16 @@ function choicePage(menu: Menu, index: number, width: number, height: number) {
   return { current, side, header, left, info, below, lines };
 }
 
-function Choices({
-  focused,
-  menu,
-  index,
-  selected,
-  width,
-  height,
-}: {
+type ChoicesProps = {
   focused: boolean;
   menu: Menu;
   index: number;
   selected: string[];
   width: number;
   height: number;
-}) {
+};
+
+function Choices({ focused, menu, index, selected, width, height }: ChoicesProps) {
   const { current, side, header, left, info, below, lines } = choicePage(
     menu,
     index,
@@ -292,21 +280,16 @@ function Choices({
   );
 }
 
-function Browser({
-  menu,
-  width,
-  height,
-  index,
-  selected,
-  machine,
-}: {
+type BrowserProps = {
   menu: Menu;
   width: number;
   height: number;
   index: number;
   selected: string[];
   machine?: number;
-}) {
+};
+
+function Browser({ menu, width, height, index, selected, machine }: BrowserProps) {
   const rail = railWidth(menu, width);
   const wide = rail > 0;
   return (
@@ -334,8 +317,11 @@ function Browser({
   );
 }
 
-function Waiting({ screen }: { screen: Extract<Screen, { kind: "busy" }> }) {
+type WaitingProps = { screen: Extract<Screen, { kind: "busy" }> };
+
+function Waiting({ screen }: WaitingProps) {
   const [seconds, setSeconds] = useState(0);
+  // oxlint-disable-next-line chungwei/no-use-effect -- Synchronize the timer with the busy screen lifetime.
   useEffect(() => {
     const id = setInterval(() => setSeconds((n) => n + 1), 1000);
     return () => clearInterval(id);
@@ -366,7 +352,9 @@ function footerKey(hint: string, x: number, width: number) {
   }
 }
 
-function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: string }) {
+type FrameProps = { ui: Terminal; screen: Screen; scope: string };
+
+function Frame({ ui, screen, scope }: FrameProps) {
   const { columns, rows } = useWindowSize();
   const width = Math.max(25, columns - 2),
     height = Math.max(4, rows - 8);
@@ -490,7 +478,8 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
     if (machines && position !== undefined) {
       if (key.escape) return change({ machine: undefined });
       if (value === "q") return answer("quit");
-      if (key.return) return chooseHost(machines.hosts[position]!);
+      const host = machines.hosts[position];
+      if (key.return && host !== undefined) return chooseHost(host);
       const n = machines.hosts.length;
       if (key.upArrow || value === "k") change({ machine: (position + n - 1) % n });
       if (key.downArrow || value === "j") change({ machine: (position + 1) % n });
@@ -555,7 +544,7 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
           ? index + 1 + "–" + (index + height) + " / " + lines.length
           : "";
   const note = choosing
-    ? machineName(machines, machines.hosts[machine]!)
+    ? machineName(machines, machines.hosts[machine] ?? machines.active)
     : screen.kind === "busy"
       ? ""
       : screen.note;
@@ -624,9 +613,12 @@ function Frame({ ui, screen, scope }: { ui: Terminal; screen: Screen; scope: str
   );
 }
 
-export function App({ ui }: { ui: Terminal }) {
+type AppProps = { ui: Terminal };
+
+export function App({ ui }: AppProps) {
   const view = useSyncExternalStore(ui.subscribe, ui.read, ui.read);
   const { suspendTerminal } = useApp();
+  // oxlint-disable-next-line chungwei/no-use-effect -- Restore terminal mouse mode on unmount.
   useEffect(() => {
     const tracking = (enabled: boolean) => {
       if (!process.stdout.isTTY || process.env.TERM === "dumb") return;
@@ -634,18 +626,18 @@ export function App({ ui }: { ui: Terminal }) {
     };
     let active = true;
     tracking(true);
-    ui.suspend = async (job) => {
+    ui.setSuspend(async (job) => {
       tracking(false);
       try {
         await suspendTerminal(job);
       } finally {
         if (active) tracking(true);
       }
-    };
+    });
     return () => {
       active = false;
       tracking(false);
-      ui.suspend = undefined;
+      ui.setSuspend(undefined);
     };
   }, [ui, suspendTerminal]);
   return <Frame key={view.id} ui={ui} screen={view.screen} scope={view.scope} />;

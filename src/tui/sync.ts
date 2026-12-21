@@ -77,8 +77,9 @@ function describe(row: Row) {
     ...(row.to?.pin ? ["Destination commit · " + row.to.pin.commit] : []),
   ];
 }
+const short = (v?: string) => v?.slice(0, 7) ?? "-";
+
 function item(row: Row): Item {
-  const short = (v?: string) => v?.slice(0, 7) ?? "—";
   return {
     id: row.name,
     label: row.name,
@@ -113,7 +114,7 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
   const session = await ui.busy(
     "Connecting to " + peer.host,
     (signal) => SyncSession.connect(peer, signal),
-    (session) => session.close(),
+    (connection) => connection.close(),
   );
   try {
     session.direction = direction;
@@ -225,8 +226,9 @@ async function comparePeer(ui: Terminal, peer: Peer, direction: Direction) {
       const byName = new Map(rows.map((row) => [row.name, row]));
       const repairs = ready.filter((r) => byName.get(r.name)?.to?.missingCommit).length;
       const details = review.rows.flatMap((r) => {
-        const row = byName.get(r.name)!;
-        const revision = row.from!.pin!;
+        const row = byName.get(r.name);
+        check(row?.from?.pin, "Unexpected revision in sync preview.");
+        const revision = row.from.pin;
         return r.problem
           ? ["Skipped · " + r.name + " · " + r.problem]
           : [

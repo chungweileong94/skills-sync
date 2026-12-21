@@ -40,10 +40,12 @@
   },
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
+    "@chungwei/oxlint-config": "^0.5.0",
     "@lydell/node-pty": "1.2.0-beta.19",
     "@types/node": "^22.20.0",
     "@types/react": "^19.2.0",
     "@types/ssh2": "^1.15.5",
+    "oxlint": "1.98.0",
     "ssh2": "^1.17.0",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.1"

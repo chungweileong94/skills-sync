@@ -22,8 +22,8 @@ const server = new ssh2.Server({ hostKeys: [readFileSync(join(root, "host"))] },
     else ctx.reject(["publickey"]);
   });
   client.on("ready", () =>
-    client.on("session", (accept) => {
-      const session = accept();
+    client.on("session", (acceptSession) => {
+      const session = acceptSession();
       session.on("exec", (accept, reject, info) => {
         if (
           !["skills-sync peer --stdio", 'exec "$HOME/.local/bin/skills-sync-peer"'].includes(
@@ -63,4 +63,6 @@ const server = new ssh2.Server({ hostKeys: [readFileSync(join(root, "host"))] },
   client.on("error", () => {});
 });
 const socket = Duplex.from({ readable: process.stdin, writable: process.stdout });
+// ssh2 accepts the in-memory Duplex here to keep the test off the network.
+// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
 server.injectSocket(socket as Socket);

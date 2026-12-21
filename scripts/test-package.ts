@@ -53,7 +53,7 @@ try {
       timeout: 120_000,
     }).trim();
   }
-  const pm = (...args: string[]) => run(root, pnpm!, ...args);
+  const pm = (...args: string[]) => run(root, pnpm, ...args);
   for (const command of [
     ["bin", "-g"],
     ["root", "-g"],
@@ -104,7 +104,7 @@ try {
   assert.match(run(root, command, "doctor"), /Global · 0 skills/);
   pm("remove", "-g", pkg.name);
   assert(!existsSync(command), "Uninstall left the command installed");
-  console.log(
+  console.info(
     "Verified Git install, upgrade, inventory, doctor and uninstall in a temporary pnpm home.",
   );
 } finally {

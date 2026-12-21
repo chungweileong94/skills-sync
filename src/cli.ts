@@ -54,23 +54,20 @@ async function main() {
     allowPositionals: true,
   });
   const [command, ...args] = positionals;
-  if (values.help || command === "help") return console.log(usage);
-  if (values.version) return console.log(appVersion);
-  const allowedFlags: Record<string, string[]> = {
-    tui: ["project"],
-    list: ["project", "json"],
-    check: ["project"],
-    compare: ["pull", "json"],
-    agents: ["reset"],
-    peers: args[0] === "add" ? ["launcher"] : [],
-    peer: ["stdio"],
-  };
-  const supported = allowedFlags[command ?? "tui"];
+  if (values.help || command === "help") return console.info(usage);
+  if (values.version) return console.info(appVersion);
+  const allowedFlags = new Map<string, string[]>([
+    ["tui", ["project"]],
+    ["list", ["project", "json"]],
+    ["check", ["project"]],
+    ["compare", ["pull", "json"]],
+    ["agents", ["reset"]],
+    ["peers", args[0] === "add" ? ["launcher"] : []],
+    ["peer", ["stdio"]],
+  ]);
+  const supported = allowedFlags.get(command ?? "tui");
   for (const flag of Object.keys(values))
-    check(
-      Array.isArray(supported) && supported.includes(flag),
-      "Unexpected --" + flag + " here. Use skills-sync --help.",
-    );
+    check(supported?.includes(flag), "Unexpected --" + flag + " here. Use skills-sync --help.");
   if (command === "peer" && values.stdio && !args.length) {
     const controller = new AbortController();
     const stop = () => {
@@ -104,36 +101,36 @@ async function main() {
       console.error("Writes paused · " + inv.issue);
       process.exitCode = 1;
     }
-    if (values.json) return console.log(JSON.stringify(inv.skills));
+    if (values.json) return console.info(JSON.stringify(inv.skills));
     for (const s of inv.skills)
-      console.log(
+      console.info(
         [
           s.name,
           s.status,
           s.source ?? "local",
-          s.lock?.commit?.slice(0, 10) ?? "—",
+          s.lock?.commit?.slice(0, 10) ?? "-",
           s.agents.join(", "),
         ]
           .map(clean)
           .join("\t"),
       );
-    if (!inv.skills.length) console.log("No " + scope + " skills installed.");
+    if (!inv.skills.length) console.info("No " + scope + " skills installed.");
     return;
   }
   if (command === "check" && args.length <= 1) {
     const result = await checkUpdates(await inventory(scope), args[0]);
-    console.log(result.output);
+    console.info(result.output);
     process.exitCode = result.status;
     return;
   }
   if (command === "setup-peer" && !args.length) {
-    console.log("SSH launcher · " + (await installLauncher(fileURLToPath(import.meta.url))));
+    console.info("SSH launcher · " + (await installLauncher(fileURLToPath(import.meta.url))));
     return;
   }
   const config = await settings();
   if (command === "peers") {
     if (!args.length) {
-      console.log(
+      console.info(
         config.peers.map((p) => p.host + (p.launcher ? " · launcher" : "")).join("\n") ||
           "No peers saved.",
       );
@@ -144,13 +141,13 @@ async function main() {
       args.length === 2 &&
         host &&
         hostSchema.safeParse(host).success &&
-        ["add", "remove"].includes(action!),
+        (action === "add" || action === "remove"),
       "Use peers add or peers remove with a valid SSH alias.",
     );
     config.peers = config.peers.filter((p) => p.host !== host);
     if (action === "add") config.peers.push({ host, launcher: !!values.launcher });
     await saveSettings(config);
-    console.log((action === "add" ? "Saved " : "Removed ") + host);
+    console.info((action === "add" ? "Saved " : "Removed ") + host);
     return;
   }
   if (command === "agents") {
@@ -160,13 +157,13 @@ async function main() {
       config.agents = values.reset ? [] : configuredAgents(inv, unique(args));
       await saveSettings(config);
     }
-    console.log("Sync targets · " + configuredAgents(inv, config.agents).join(", "));
-    console.log("Allowed · " + inv.allowed.join(", "));
+    console.info("Sync targets · " + configuredAgents(inv, config.agents).join(", "));
+    console.info("Allowed · " + inv.allowed.join(", "));
     return;
   }
   if (command === "doctor" && args.length <= 1) {
     const local = hello();
-    console.log(
+    console.info(
       "Skills Sync " +
         appVersion +
         " · Node " +
@@ -176,10 +173,10 @@ async function main() {
         " · " +
         local.git,
     );
-    console.log("Config · " + configPath() + "\nState · " + stateDir());
+    console.info("Config · " + configPath() + "\nState · " + stateDir());
     const inv = await inventory("global");
     check(!inv.issue, inv.issue ?? "Unreadable global lock");
-    console.log(
+    console.info(
       "Global · " +
         inv.skills.length +
         " skills · " +
@@ -190,7 +187,7 @@ async function main() {
       try {
         const remote = await ssh.handshake();
         const view = await ssh.call({ type: "inventory" });
-        console.log(
+        console.info(
           clean(
             args[0] +
               " · Node " +
@@ -203,7 +200,7 @@ async function main() {
               remote.protocol,
           ),
         );
-        console.log("Remote targets · " + view.agents.join(", "));
+        console.info("Remote targets · " + view.agents.join(", "));
       } finally {
         ssh.close();
       }
@@ -220,7 +217,7 @@ async function main() {
       const rows = session.rows;
       const omitted = session.from.omitted + session.to.omitted;
       if (values.json)
-        return console.log(
+        return console.info(
           JSON.stringify({
             direction: session.direction,
             agents: session.to.agents,
@@ -229,9 +226,9 @@ async function main() {
           }),
         );
       if (omitted)
-        console.log(omitted + " nonstandard names skipped. Inspect each machine locally.");
-      console.log(session.direction + " · " + args[0] + " · " + session.to.agents.join(", "));
-      for (const r of rows) console.log([r.action, r.name, r.reason].join("\t"));
+        console.info(omitted + " nonstandard names skipped. Inspect each machine locally.");
+      console.info(session.direction + " · " + args[0] + " · " + session.to.agents.join(", "));
+      for (const r of rows) console.info([r.action, r.name, r.reason].join("\t"));
     } finally {
       await session.close();
     }

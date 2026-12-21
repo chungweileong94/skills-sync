@@ -73,17 +73,21 @@ test("malformed lock pauses writes and protects local edits", async () => {
   await review.apply();
   await review.dispose();
   let inv = await inventory("project", project);
-  const skill = inv.skills[0]!;
+  const skill = requireSkill(inv, "review-test");
   const remove = await prepareChange(inv, skill, "remove");
   await appendFile(join(skill.path, "SKILL.md"), "my changes");
   await expect(remove.apply()).rejects.toThrow(/changed since review/);
   inv = await inventory("project", project);
-  await expect(prepareChange(inv, inv.skills[0]!, "update")).rejects.toThrow(/Local changes/);
+  await expect(prepareChange(inv, requireSkill(inv, "review-test"), "update")).rejects.toThrow(
+    /Local changes/,
+  );
   await expect(prepareRestore(inv, ["codex"])).rejects.toThrow(/Local edits/);
   await writeFile(inv.lock, "{invalid");
   inv = await inventory("project", project);
   expect(inv.issue).toMatch(/invalid/i);
-  await expect(prepareChange(inv, inv.skills[0]!, "remove")).rejects.toThrow(/Writes paused/);
+  await expect(prepareChange(inv, requireSkill(inv, "review-test"), "remove")).rejects.toThrow(
+    /Writes paused/,
+  );
   expect(await readFile(join(skill.path, "SKILL.md"), "utf8")).toContain("my changes");
 });
 
@@ -158,7 +162,9 @@ test("project entries without content hashes cannot be trusted or changed", asyn
   await writeFile(inv.lock, JSON.stringify(raw));
   const broken = await inventory("project", project);
   expect(broken.issue).toMatch(/content hash/);
-  await expect(prepareChange(broken, broken.skills[0]!, "remove")).rejects.toThrow(/Writes paused/);
+  await expect(
+    prepareChange(broken, requireSkill(broken, "review-test"), "remove"),
+  ).rejects.toThrow(/Writes paused/);
   await expect(prepareRestore(broken, ["codex"])).rejects.toThrow(/Writes paused/);
 });
 
@@ -175,7 +181,9 @@ test("a symlinked parent or divergent agent copy blocks local mutations", async 
   const file = join(other, ".claude/skills/review-test/SKILL.md");
   await appendFile(file, "private edit");
   const inv = await inventory("project", other);
-  await expect(prepareChange(inv, inv.skills[0]!, "remove")).rejects.toThrow(/copies differ/);
+  await expect(prepareChange(inv, requireSkill(inv, "review-test"), "remove")).rejects.toThrow(
+    /copies differ/,
+  );
   expect(await readFile(file, "utf8")).toContain("private edit");
 });
 

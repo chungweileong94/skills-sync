@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,21 +29,21 @@ beforeAll(async () => {
     join(home, ".gitconfig"),
     '[url "' + pathToFileURL(repo).href + '"]\n  insteadOf = https://github.com/demo/skills.git\n',
   );
-  const dirs = names.map((name) => fixture(repo, name));
+  const fixtures = names.map((name) => ({ name, dir: fixture(repo, name) }));
   const sha = commit();
   origin = {
     token: "1".repeat(64),
     agents: ["codex"],
     omitted: 0,
     skills: await Promise.all(
-      names.map(async (name, index) => ({
+      fixtures.map(async ({ name, dir }) => ({
         name,
         present: true,
         pin: {
           repo: "demo/skills",
           original: name,
           commit: sha,
-          digest: await treeDigest(dirs[index]!),
+          digest: await treeDigest(dir),
         },
       })),
     ),
@@ -50,9 +51,10 @@ beforeAll(async () => {
 });
 
 test("comparison keeps destination-only skills, requires explicit changes and blocks conflicting identities", () => {
-  const base = origin.skills[0]!;
-  const pin = base.pin!;
-  const action = (entry: Entry) => compare(origin, { ...origin, skills: [entry] })[0]!.action;
+  const base = origin.skills[0];
+  assert(base?.pin);
+  const pin = base.pin;
+  const action = (entry: Entry) => compare(origin, { ...origin, skills: [entry] })[0]?.action;
   expect(action(base)).toBe("match");
   const { repo, original, digest, commit } = pin;
   const candidate = { name: base.name, present: true, missingCommit: { repo, original, digest } };
@@ -122,7 +124,7 @@ test("a partial write keeps the verified first result and retry only offers outs
     const review = await dest.prepare(origin, manifest.token, names);
     const result = await dest.apply(review.id, names);
     expect(result.map((row) => row.ok)).toEqual([true, false, false]);
-    expect(result[2]!.detail).toMatch(/Not attempted/);
+    expect(result[2]?.detail).toMatch(/Not attempted/);
     expect(JSON.parse(await readFile(join(stateDir(), "last-operation.json"), "utf8")).status).toBe(
       "incomplete",
     );
@@ -139,10 +141,10 @@ test("a partial write keeps the verified first result and retry only offers outs
     const link = join(suiteRoot(), ".claude/skills/alpha");
     await rm(link);
     const missing = (await snapshot()).manifest;
-    expect(compare(origin, missing)[0]!.action).toBe("repair");
+    expect(compare(origin, missing)[0]?.action).toBe("repair");
     const repair = await dest.prepare(origin, missing.token, ["alpha"]);
     expect((await dest.apply(repair.id, ["alpha"]))[0]?.ok).toBe(true);
-    expect(compare(origin, (await snapshot()).manifest)[0]!.action).toBe("match");
+    expect(compare(origin, (await snapshot()).manifest)[0]?.action).toBe("match");
   } finally {
     spy.mockRestore();
     await dest.cancel();

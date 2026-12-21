@@ -52,6 +52,9 @@ export class Terminal {
   };
   scope = "";
   suspend?: Suspend;
+  setSuspend(handler: Suspend | undefined) {
+    this.suspend = handler;
+  }
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => {

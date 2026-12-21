@@ -112,7 +112,9 @@ export async function stage(ctx: Context, source: SkillSource, selection: Select
       telemetry: false,
     });
     ensureResult(result, selection.name, ["universal"]);
-    return await treeDigest(result.installed[0]!.path);
+    const [installed] = result.installed;
+    check(installed, "No staged installation.");
+    return await treeDigest(installed.path);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

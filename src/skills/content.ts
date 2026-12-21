@@ -33,7 +33,7 @@ export async function treeDigest(root: string) {
   };
   async function walk(dir: string, depth: number) {
     check(depth <= 40, "Skill directory is too deep");
-    const names = (await readdir(dir)).sort((a, b) =>
+    const names = (await readdir(dir)).toSorted((a, b) =>
       Buffer.compare(Buffer.from(a), Buffer.from(b)),
     );
     for (const name of names) {
@@ -75,7 +75,7 @@ export async function inspect(
   const paths: string[] = [],
     copies = new Map<string, string>(),
     placements: string[][] = [];
-  for (const path of unique([...actual, ...prospective, canonical]).sort()) {
+  for (const path of unique([...actual, ...prospective, canonical]).toSorted()) {
     await safeParent(ctx.cwd, path);
     const entry = await statEntry(path);
     if (!entry) continue;

@@ -44,7 +44,7 @@ export const resultsSchema = z
   .max(500);
 export type Results = z.infer<typeof resultsSchema>;
 type Step = { before: Footprint } & (
-  | { kind: "install"; op: PreparedInstall }
+  | { kind: "install"; op: PreparedInstall; commit: string }
   | { kind: "commit"; commit: string; digest: string }
 );
 
@@ -107,7 +107,8 @@ export class Destination {
       for (const row of rows) {
         signal?.throwIfAborted();
         const { name } = row;
-        const { repo, original, commit, digest } = row.from!.pin!;
+        check(row.from?.pin, "Missing source revision.");
+        const { repo, original, commit, digest } = row.from.pin;
         const agents = manifest.agents;
         const targets = effectivePaths(inv, name, agents);
         const old = findSkill(inv, name);
@@ -138,7 +139,7 @@ export class Destination {
             });
             continue;
           }
-          steps.set(name, { kind: "install", op, before });
+          steps.set(name, { kind: "install", op, before, commit });
           const readers = otherReaders(inv, agents, old);
           output.push({ name, ...(readers.length ? { readers } : {}) });
         } catch (e) {
@@ -184,7 +185,8 @@ export class Destination {
         let current = inv;
         for (const name of selected) {
           this.signal?.throwIfAborted();
-          const step = pending.steps.get(name)!;
+          const step = pending.steps.get(name);
+          check(step, "Missing sync step.");
           try {
             const now = await inventory("global");
             writable(now);
@@ -216,7 +218,7 @@ export class Destination {
             results.push({
               name,
               ok: true,
-              detail: "Verified · " + step.op.source.source.commit!.slice(0, 10),
+              detail: "Verified · " + step.commit.slice(0, 10),
             });
           } catch {
             results.push({

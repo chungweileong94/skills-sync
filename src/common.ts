@@ -4,8 +4,8 @@ import { lstat, readFile } from "node:fs/promises";
 
 export const unique = <T>(values: readonly T[]) => Array.from(new Set(values));
 
-export function check(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+export function check(condition: unknown, reason: string): asserts condition {
+  if (!condition) throw new Error(reason);
 }
 
 export function missing(error: unknown) {
@@ -44,6 +44,8 @@ export function fingerprint(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+// Callers validate different schemas. Never trust unvalidated JSON.
+// oxlint-disable-next-line chungwei/no-unknown-returns
 export function parseJson(raw: string, description: string): unknown {
   try {
     return JSON.parse(raw);

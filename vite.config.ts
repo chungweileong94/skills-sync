@@ -1,3 +1,4 @@
+import config from "@chungwei/oxlint-config";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
@@ -12,6 +13,10 @@ export default defineConfig({
   fmt: {
     ignorePatterns: ["dist/**", "PLAN.md", "pnpm-lock.yaml"],
   },
-  lint: { options: { typeAware: true, typeCheck: true }, ignorePatterns: ["dist/**"] },
+  lint: {
+    extends: [config],
+    options: { typeAware: true, typeCheck: true, reportUnusedDisableDirectives: "error" },
+    ignorePatterns: ["dist/**"],
+  },
   test: { pool: "forks", testTimeout: 30_000, setupFiles: ["tests/setup.ts"] },
 });

@@ -16,6 +16,7 @@ export async function serialize<T>(work: () => Promise<T>): Promise<T> {
     if ((e as NodeJS.ErrnoException).code === "EEXIST")
       throw new Error(
         "A write is in progress. Check the PID in " + file + " before clearing a stale lock.",
+        { cause: e },
       );
     throw e;
   }
@@ -85,6 +86,8 @@ export async function recoverable<T>(
     return result;
   } catch (e) {
     await writePrivate(journal, { ...record, status: "incomplete" }).catch(() => {});
-    throw new Error(message(e) + ". Check the inventory before retrying. Recovery copy: " + dir);
+    throw new Error(message(e) + ". Check the inventory before retrying. Recovery copy: " + dir, {
+      cause: e,
+    });
   }
 }

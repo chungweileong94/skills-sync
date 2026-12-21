@@ -136,7 +136,7 @@ export const selectable = (r: Row) =>
 export function compare(from: Manifest, to: Manifest): Row[] {
   const source = new Map(from.skills.map((i) => [i.name, i]));
   const dest = new Map(to.skills.map((i) => [i.name, i]));
-  const all = unique([...source.keys(), ...dest.keys()]).sort();
+  const all = unique([...source.keys(), ...dest.keys()]).toSorted();
   return all.map((name): Row => {
     const a = source.get(name),
       b = dest.get(name),

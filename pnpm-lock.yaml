@@ -204,6 +204,9 @@ importers:
       '@changesets/cli':
         specifier: ^2.31.1
         version: 2.31.1(@types/node@22.20.8)
+      '@chungwei/oxlint-config':
+        specifier: ^0.5.0
+        version: 0.5.0(oxlint@1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))
       '@lydell/node-pty':
         specifier: 1.2.0-beta.19
         version: 1.2.0-beta.19
@@ -216,6 +219,9 @@ importers:
       '@types/ssh2':
         specifier: ^1.15.5
         version: 1.15.6
+      oxlint:
+        specifier: 1.98.0
+        version: 1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0
@@ -301,6 +307,16 @@ packages:
 
   '@changesets/write@0.4.0':
     resolution: {integrity: sha512-CdTLvIOPiCNuH71pyDu3rA+Q0n65cmAbXnwWH84rKGiFumFzkmHNT8KHTMEchcxN+Kl8I54xGUhJ7l3E7X396Q==}
+
+  '@chungwei/oxlint-config@0.5.0':
+    resolution: {integrity: sha512-Kn49Nmo7yBp0bvG1gQ0t2tx/LhnCQmHRi8J2AxdIBR/imxdq0dyKGEaG7kXzACIvJ57JkKHMA0v5xn4hJvaI4w==}
+    peerDependencies:
+      oxlint: '>=1.79.0'
+
+  '@chungwei/oxlint-plugin@0.3.0':
+    resolution: {integrity: sha512-/kVkzY0PXfkk5SGhQ+JwebhABl+7zFUeh1j3om5fD3xZDEEqawcL5GrNBRp60IQabDJ1ZzVqgkH/jD06ARj/bg==}
+    peerDependencies:
+      oxlint: '>=1.79.0'
 
   '@inquirer/external-editor@1.0.3':
     resolution: {integrity: sha512-RWbSrDiYmO4LbejWY7ttpxczuwQyZLBUyygsA9Nsv95hpzUWwnNTVQmAq3xuh7vNwCp07UTmE5i11XAEExx4RA==}
@@ -2028,6 +2044,16 @@ snapshots:
       fs-extra: 7.0.1
       human-id: 4.2.2
       prettier: 2.8.8
+
+  '@chungwei/oxlint-config@0.5.0(oxlint@1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))':
+    dependencies:
+      '@chungwei/oxlint-plugin': 0.3.0(oxlint@1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))
+      oxlint: 1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))
+
+  '@chungwei/oxlint-plugin@0.3.0(oxlint@1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))':
+    dependencies:
+      '@oxlint/plugins': 1.98.0
+      oxlint: 1.98.0(vite-plus@1.11.1(@types/node@22.20.8)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))
 
   '@inquirer/external-editor@1.0.3(@types/node@22.20.8)':
     dependencies:

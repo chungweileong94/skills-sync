@@ -76,7 +76,7 @@ test("transport takes only a validated alias, a fixed command and narrow invento
     digest: "0".repeat(64),
     original: "test",
   };
-  const parse = (patch: object) =>
+  const parse = (patch: Record<string, string | undefined>) =>
     manifestSchema.safeParse({
       token: pin.digest,
       agents: ["codex"],

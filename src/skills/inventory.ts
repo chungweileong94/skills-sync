@@ -107,9 +107,9 @@ const lockSchema = z.object({
   skills: z.record(z.string(), guardSchema),
 });
 async function inspectLock(path: string, scope: Scope, skills: readonly Skill[]) {
-  const entry = await statEntry(path);
-  if (!entry) return { raw: "", guards: new Map<string, LockGuard>() };
-  check(entry.isFile(), "Expected a regular lockfile at " + path);
+  const info = await statEntry(path);
+  if (!info) return { raw: "", guards: new Map<string, LockGuard>() };
+  check(info.isFile(), "Expected a regular lockfile at " + path);
   const raw = await readOptional(path);
   check(raw, "Empty skills lockfile at " + path);
   const parsed = lockSchema.safeParse(parseJson(raw, path));
@@ -160,7 +160,7 @@ export async function inventory(scope: Scope, project?: string): Promise<Invento
   } catch (e) {
     issue = message(e);
   }
-  const skills = [...result.skills].sort((a, b) => a.name.localeCompare(b.name));
+  const skills = result.skills.toSorted((a, b) => a.name.localeCompare(b.name));
   return {
     ...ctx,
     skills,
@@ -184,10 +184,11 @@ export function writable(inv: Inventory) {
     "Vercel lock tracking is disabled. Enable it before changing skills here.",
   );
 }
+const normalized = (value: string) => value.toLowerCase().replace(/[\s_]+/g, "-");
+
 // The 1.11 CLI bypasses name exclusions during frozen restore and update.
 // Check both names, including aliases that the install API only assigns later.
 export function checkIncluded(ctx: Context, name: string, original = name) {
-  const normalized = (value: string) => value.toLowerCase().replace(/[\s_]+/g, "-");
   for (const pattern of ctx.config.exclude ?? []) {
     for (const value of unique([name, original])) {
       check(
