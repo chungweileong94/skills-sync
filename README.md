@@ -97,7 +97,6 @@ From a source checkout, use pnpm 12.29 to install dependencies and run the check
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm check
-pnpm typecheck
 pnpm test
 ```
 

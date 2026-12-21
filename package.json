@@ -23,7 +23,6 @@
     "check": "vp check",
     "lint": "vp lint",
     "format": "vp fmt",
-    "typecheck": "tsc --noEmit",
     "test": "vp pack && node scripts/test.ts",
     "test:e2e": "vp pack && node scripts/test.ts tests/e2e",
     "test:package": "node scripts/test-package.ts",
