@@ -1,5 +1,13 @@
 # @chungwei/skills-sync
 
+## 0.4.0
+
+### Minor Changes
+
+- 3d06402: After removing a global GitHub skill, optionally review and remove matching copies on saved machines. Each machine backs up its copy first and skips edited or conflicting installations.
+- b694208: Browse skill details in Overview, Paths, and Sync tabs. Review and send one installed skill to selected machines without updating it first.
+- d1ef09e: Press **s** after updating a global GitHub skill to review and push that revision to selected machines. Each machine verifies the update before applying it.
+
 ## 0.3.0
 
 ### Minor Changes
