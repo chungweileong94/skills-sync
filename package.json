@@ -2,6 +2,10 @@
   "name": "@chungwei/skills-sync",
   "version": "0.1.0",
   "description": "Manage agent skills and sync reviewed revisions between your machines.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chungweileong94/skills-sync.git"
+  },
   "bin": {
     "skills-sync": "./dist/skills-sync"
   },
@@ -23,7 +27,10 @@
     "test": "vp pack && node scripts/test.ts",
     "test:e2e": "vp pack && node scripts/test.ts tests/e2e",
     "test:package": "node scripts/test-package.ts",
-    "prepack": "vp pack"
+    "prepack": "vp pack",
+    "changeset": "changeset",
+    "version-packages": "changeset version && vp fmt package.json CHANGELOG.md",
+    "release": "changeset publish"
   },
   "dependencies": {
     "ink": "^7.1.1",
@@ -33,6 +40,7 @@
     "zod": "^4.2.0"
   },
   "devDependencies": {
+    "@changesets/cli": "^2.31.1",
     "@lydell/node-pty": "1.2.0-beta.19",
     "@types/node": "^22.20.0",
     "@types/react": "^19.2.0",
