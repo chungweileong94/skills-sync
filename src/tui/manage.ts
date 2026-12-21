@@ -12,6 +12,7 @@ import {
 } from "../skills/manage.ts";
 import { canRepair } from "../skills/repair.ts";
 import { githubUrl, openSource } from "../skills/sources.ts";
+import { offerSync } from "./update-sync.ts";
 import { Back, type Terminal } from "./terminal.ts";
 
 export function describe(skill: Skill) {
@@ -187,6 +188,7 @@ async function confirm(ui: Terminal, review: Review) {
     });
     if (answer.key !== "y") return;
     const result = await ui.busy(review.title, () => review.apply(ui.suspend), false);
+    if (typeof result !== "string") return await offerSync(ui, result.updated, result.message);
     await ui.notice("Result", result.split("\n"), "green");
   } finally {
     await review.dispose();

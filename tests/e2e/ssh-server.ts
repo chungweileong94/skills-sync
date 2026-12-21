@@ -1,14 +1,15 @@
 // OpenSSH starts this test-only ProxyCommand over pipes. No TCP port or SSH daemon.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { Duplex } from "node:stream";
 import type { Socket } from "node:net";
 import { join } from "node:path";
 import ssh2 from "ssh2";
 
-const [root] = process.argv.slice(2);
+const [root, target] = process.argv.slice(2);
 if (!root?.includes("/skills-sync-suite-")) throw Error("Expected private fixture paths");
-const remote = join(root, "desktop");
+const studio = target === "studio";
+const remote = join(root, studio ? "studio" : "desktop");
 const clientKey = ssh2.utils.parseKey(readFileSync(join(root, "client.pub")));
 if (clientKey instanceof Error || Array.isArray(clientKey)) throw Error("Invalid test key");
 const server = new ssh2.Server({ hostKeys: [readFileSync(join(root, "host"))] }, (client) => {
@@ -33,12 +34,16 @@ const server = new ssh2.Server({ hostKeys: [readFileSync(join(root, "host"))] },
           return reject();
         const channel = accept();
         const env = JSON.parse(
-          readFileSync(join(root, "remote-env.json"), "utf8"),
+          readFileSync(join(root, studio ? "studio-env.json" : "remote-env.json"), "utf8"),
         ) as NodeJS.ProcessEnv;
         const child = info.command.startsWith("exec")
           ? spawn(join(remote, ".local/bin/skills-sync-peer"), [], { cwd: remote, env })
           : spawn("skills-sync", ["peer", "--stdio"], { cwd: remote, env });
         let failed = false;
+        if (studio)
+          channel.on("data", (chunk: Buffer) =>
+            appendFileSync(join(root, "studio-requests.jsonl"), chunk),
+          );
         channel.pipe(child.stdin);
         child.stdout.pipe(channel, { end: false });
         child.stderr.pipe(channel.stderr, { end: false });

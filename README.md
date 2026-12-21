@@ -66,6 +66,12 @@ skills-sync doctor desktop
 skills-sync
 ```
 
+### Sync after an update
+
+After **u** updates a global GitHub skill to a new commit, press **s** on the result screen to send just that skill to saved machines. Press **Enter** instead to finish locally.
+
+Select machines with **Space** or **x** for all, then press **Enter** to review. Press **y** to apply verified changes or **Esc** to keep the update local. Each machine verifies the revision independently. If one machine is offline or has conflicting edits, the others can still sync.
+
 ### Review and apply changes
 
 1. Press **Tab**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.

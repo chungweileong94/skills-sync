@@ -29,10 +29,19 @@ import {
   updateSelector,
 } from "./sources.ts";
 
+export type UpdatedSkill = {
+  name: string;
+  repo: string;
+  original: string;
+  commit: string;
+  digest: string;
+};
+type ReviewResult = string | { message: string; updated: UpdatedSkill };
+
 export type Review = {
   title: string;
   details: string[];
-  apply: (suspend?: Suspend) => Promise<string>;
+  apply: (suspend?: Suspend) => Promise<ReviewResult>;
   dispose: () => Promise<void>;
 };
 
@@ -47,7 +56,7 @@ function review(
   title: string,
   details: string[],
   changes: Change[],
-  work: (suspend?: Suspend) => Promise<string>,
+  work: (suspend?: Suspend) => Promise<ReviewResult>,
   source?: SkillSource,
 ): Review {
   let active = true;
@@ -379,7 +388,27 @@ export async function prepareChange(
     if (updated.lock?.commit && ["github", "gitlab", "git"].includes(updated.lock.sourceType))
       await verifyCurrent(next, updated, state);
     await remember(next, updated, state);
-    return "Updated · " + name + "\n" + result.output;
+    const message = "Updated · " + name + "\n" + result.output;
+    if (
+      inv.scope === "global" &&
+      updated.lock?.sourceType === "github" &&
+      updated.source &&
+      updated.lock.commit &&
+      updated.lock.commit !== skill.lock?.commit &&
+      state.digest
+    ) {
+      return {
+        message,
+        updated: {
+          name,
+          repo: updated.source,
+          original: updated.renamedFrom ?? name,
+          commit: updated.lock.commit,
+          digest: state.digest,
+        },
+      };
+    }
+    return message;
   });
 }
 

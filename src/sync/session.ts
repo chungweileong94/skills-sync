@@ -47,6 +47,7 @@ export class SyncSession {
   async prepare(selected: string[], signal?: AbortSignal) {
     check(!this.review, "Cancel the current preview before continuing.");
     selectedRows(this.from, this.to, selected);
+    const wanted = new Set(selected);
     const stop = () => this.remote.close();
     signal?.throwIfAborted();
     signal?.addEventListener("abort", stop, { once: true });
@@ -56,7 +57,12 @@ export class SyncSession {
         this.direction === "push"
           ? await this.remote.call({
               type: "plan",
-              from: this.from,
+              // Keep the full snapshot locally for the apply-time stale check.
+              from: {
+                ...this.from,
+                skills: this.from.skills.filter((entry) => wanted.has(entry.name)),
+                omitted: 0,
+              },
               token: this.to.token,
               selected,
             })
