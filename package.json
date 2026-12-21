@@ -28,8 +28,8 @@
     "test:package": "node scripts/test-package.ts",
     "prepack": "vp pack",
     "changeset": "changeset",
-    "version-packages": "changeset version && vp fmt package.json CHANGELOG.md",
-    "release": "changeset publish"
+    "changeset:version": "changeset version && vp fmt package.json CHANGELOG.md",
+    "changeset:publish": "changeset publish"
   },
   "dependencies": {
     "ink": "^7.1.1",
