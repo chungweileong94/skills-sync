@@ -23,14 +23,20 @@ export function terminal(machine: Machine, columns = 80) {
     buffer += chunk;
   });
   const text = () => stripVTControlCharacters(buffer).replaceAll("\r", "");
-  async function wait(fragment: string, timeout = 8500) {
-    const until = Date.now() + timeout;
-    while (!text().includes(fragment)) {
+  // A resize can deliver an older redraw after press() clears the buffer.
+  // Ink prints the app header at the start of every full frame.
+  function frame() {
+    const output = text();
+    return output.slice(output.lastIndexOf("\n skills-sync ") + 1);
+  }
+  async function wait(fragment: string, read = text) {
+    const until = Date.now() + 8500;
+    while (!read().includes(fragment)) {
       if (closed || Date.now() > until)
         throw Error("Expected " + fragment + " in PTY output:\n" + text().slice(-2000));
       await delay(15);
     }
-    return text();
+    return read();
   }
   async function press(key: string, expected: string) {
     buffer = "";
@@ -47,6 +53,7 @@ export function terminal(machine: Machine, columns = 80) {
   return {
     press,
     wait,
+    waitFrame: (fragment: string) => wait(fragment, frame),
     finish,
     text,
     raw: () => buffer,

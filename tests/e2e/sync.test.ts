@@ -260,10 +260,11 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.press("j", "desktop");
     tty.resize(80);
     await tty.wait("MACHINES");
-    await tty.press("\x1b", "Installed");
-    await tty.wait("Tab Macs");
-    await tty.wait("q quit");
-    expect(tty.text()).not.toContain("MACHINES");
+    await tty.press("\x1b", "Tab Macs");
+    const compact = await tty.waitFrame("q quit");
+    expect(compact).toContain("Installed");
+    expect(compact).toContain("Tab Macs");
+    expect(compact).not.toContain("MACHINES");
     await tty.press("\t", "MACHINES");
     await tty.press("j", "desktop");
     await tty.press("\r", "Push ·");
@@ -312,7 +313,9 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.press("\r", "Save a peer");
     await tty.press("\x1b", "Installed");
     await tty.press("p", "Project ·");
-    expect(tty.text()).not.toContain("MACHINES");
+    const project = await tty.waitFrame("q quit");
+    expect(project).toContain("Project ·");
+    expect(project).not.toContain("MACHINES");
     expect(existsSync(desktop.file("release-notes"))).toBe(false);
     await tty.finish();
   } finally {
