@@ -1,17 +1,5 @@
-import { Ledger, ledger } from "./ledger.tsx";
-import {
-  Comparison,
-  missingOn,
-  comparisonPage,
-  comparisonTabAt,
-  comparisonTabs,
-  actionMenu,
-  ActionDialog,
-  Panel,
-  Navigation,
-  geometry,
-  windowStart,
-} from "./panes.tsx";
+import { Ledger, ledger, comparisonTabs } from "./ledger.tsx";
+import { missingOn, actionMenu, ActionDialog, Panel, windowStart } from "./panes.tsx";
 import { crop, shorten, wrap } from "./text.ts";
 import { canRepair } from "../skills/repair.ts";
 import { SkillPane, openTab, skillPage, tabAt, tabs, type Inspection } from "./inspector.tsx";
@@ -24,7 +12,7 @@ import type { Item, Machines, Menu, Screen, Terminal } from "./terminal.ts";
 // Shortcut labels start a column. Preserve the spaces so styling never
 // changes wrapping, alignment or the number of visible commands.
 const shortcutPattern =
-  /(?:^|(?<=  ))(↑↓ or j\/k|PgUp \/ PgDn|Tab \/ Esc|[a-z] \/ [A-Z]|↑↓|Tab|Enter|Space|Esc|Ctrl\+U|[a-zA-Z/?+])(?= |$)/;
+  /(?:^|(?<=  ))(↑↓ or j\/k|PgUp \/ PgDn|Tab \/ Esc|[a-z] \/ [A-Z]|↑↓|← →|Tab|Enter|Space|Esc|Ctrl\+U|[a-zA-Z/?+])(?= |$)/;
 function shortcuts(text: string) {
   return text.split(shortcutPattern).map((part, i) =>
     i % 2 ? (
@@ -39,7 +27,7 @@ function shortcuts(text: string) {
 
 function machineName(m: Machines, host: string) {
   return host === "+"
-    ? "Add a peer…"
+    ? "Add machine…"
     : (m.labels?.[host] ?? host) +
         (host && m.labels?.[host] === host ? "" : " · " + (host || m.local));
 }
@@ -47,12 +35,7 @@ function machineName(m: Machines, host: string) {
 function columnsFor(width: number, checked: boolean, item: Item) {
   const available = width - (checked ? 6 : 2);
   const tag = item.tag ? Math.min(15, Math.max(10, Math.floor(available * 0.22))) : 0;
-  const meta =
-    item.revisions && available >= 44
-      ? 20
-      : item.meta && available >= 51
-        ? Math.min(34, Math.floor(available * 0.38))
-        : 0;
+  const meta = item.meta && available >= 51 ? Math.min(34, Math.floor(available * 0.38)) : 0;
   return { tag, meta, name: available - meta - tag };
 }
 
@@ -69,7 +52,7 @@ function Row({ item, active, checked, width, missing }: RowProps) {
     checked === undefined ? "" : item.selectable ? (checked ? "[x] " : "[ ] ") : "  · ";
   const count = missing ? "−" + missing + " " : "";
   const { tag, meta, name } = columnsFor(width - stringWidth(count), checked !== undefined, item);
-  const revisions = item.revisions?.map((v) => crop(v, 10)).join("");
+
   return (
     <Text wrap="truncate-end">
       <Text bold color="cyan">
@@ -81,7 +64,7 @@ function Row({ item, active, checked, width, missing }: RowProps) {
       <Text bold={active} color={active ? "cyan" : undefined}>
         {item.skill ? crop(shorten(clean(item.label), name), name) : crop(item.label, name)}
       </Text>
-      {meta > 0 && <Text dimColor>{crop(revisions ?? item.meta ?? "", meta)}</Text>}
+      {meta > 0 && <Text dimColor>{crop(item.meta ?? "", meta)}</Text>}
       <Text color="magenta">{count}</Text>
       <Text color={item.tone} dimColor={!item.tone}>
         {crop(item.tag ?? "", tag)}
@@ -92,17 +75,15 @@ function Row({ item, active, checked, width, missing }: RowProps) {
 function choicePage(menu: Menu, index: number, width: number, height: number) {
   const current = menu.items[index];
   const side = !!menu.split && width >= 100;
-  const header = !!menu.comparison && !!menu.selected && height >= 7 && width >= 50 && !!current;
-  const bodyHeight = height - Number(header);
+
   const left = side ? Math.floor(width * 0.59) : width;
   const info = current?.details ?? [];
   const absent = current && missingOn(menu, current.id);
   const detail = absent ? [absent, ...info] : info;
-  const below =
-    !side && detail.length ? Math.min(header ? 4 : detail.length + 1, 4, bodyHeight - 2) : 0;
-  const lines = bodyHeight - below;
+  const below = !side && detail.length ? Math.min(detail.length + 1, 4, height - 2) : 0;
+  const lines = height - below;
 
-  return { current, side, header, left, info: detail, below, lines };
+  return { side, left, info: detail, below, lines };
 }
 
 type ChoicesProps = {
@@ -114,26 +95,14 @@ type ChoicesProps = {
 };
 
 function Choices({ menu, index, selected, width, height }: ChoicesProps) {
-  const { current, side, header, left, info, below, lines } = choicePage(
-    menu,
-    index,
-    width,
-    height,
-  );
+  const { side, left, info, below, lines } = choicePage(menu, index, width, height);
   const start = windowStart(menu.items.length, index, lines);
   const detail = wrap(info, side ? width - left - 3 : width - 2);
   return (
     <Box height={height} flexDirection="row">
       <Box width={left} flexDirection="column">
-        {header && current && (
-          <Text dimColor>
-            {"      " +
-              crop("Skill", columnsFor(left, true, current).name) +
-              "From      To        Action"}
-          </Text>
-        )}
         <Box height={lines} flexDirection="column">
-          {!current && <Text dimColor>{menu.empty ?? "No entries"}</Text>}
+          {!menu.items.length && <Text dimColor>{menu.empty ?? "No entries"}</Text>}
           {menu.items.slice(start, start + lines).map((item, i) => (
             <Row
               key={item.id}
@@ -223,6 +192,7 @@ function footerKey(hint: string, x: number, width: number) {
     const start = stringWidth(hint.slice(0, match.index));
     if (x < start || x >= start + stringWidth(match[0])) continue;
     const key = shortcutPattern.exec(match[0])?.[1];
+    if (key === "← →") return x === start ? "←" : "→";
     if (key === "↑↓") return x === start ? "↑" : "↓";
     return key === "Tab / Esc" ? "Tab" : key;
   }
@@ -267,14 +237,11 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
   const pending = useRef(frame);
   const { input, selected, machine } = frame;
   const machines = screen.kind === "menu" ? screen.machines : undefined;
-  const grid =
-    screen.kind === "menu" && screen.comparison && width >= 68 && height >= 9
-      ? geometry(width, height, screen)
-      : undefined;
+  const choosing = machines && machine !== undefined;
   const available = overlay && width >= 48 ? width - (width >= 76 ? 8 : 4) : width;
   const dialogWidth =
     screen.kind === "menu"
-      ? Math.min(overlay ? 108 : width, available)
+      ? Math.min(choosing ? 74 : overlay ? 108 : width, available)
       : Math.min(screen.kind === "busy" ? 56 : 78, available);
   const left = Math.floor((width - dialogWidth) / 2);
   const inner = dialogWidth - 4;
@@ -306,7 +273,9 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         ? Math.min(room, Math.max(2, wrap([screen.title + "  00s"], inner).length))
         : screen.kind === "prompt"
           ? Math.min(room, 3 + (screen.lines?.length ?? 0))
-          : visible;
+          : choosing
+            ? Math.min(machines.hosts.length, height)
+            : visible;
   const panelHeight = bodyHeight + options.length + noteLine;
   const top = Math.floor((height - panelHeight) / 2);
   const contentTop = top + noteLine;
@@ -316,18 +285,23 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
       ? Math.max(0, screen.items.length - 1)
       : Math.max(0, lines.length - visible);
   const index = Math.min(max, frame.cursor);
-  const choosing = machines && machine !== undefined;
-  const list =
-    screen.kind === "menu" && screen.inventory && !frame.inspection && !choosing
-      ? ledger(screen, width, Math.max(11, rows - 1), index, selected, input, covered)
-      : undefined;
+
+  const workspace = screen.kind === "menu" && (screen.inventory || screen.comparison);
+  const modal = !!workspace && (!!frame.inspection || !!choosing);
+  const view = workspace
+    ? ledger(screen, width, Math.max(11, rows - 1), index, selected, input, covered || modal, {
+        tab: frame.comparisonTab,
+        offset: frame.offset,
+      })
+    : undefined;
+  const list = modal ? undefined : view;
   const wide = width >= 58 && height >= 9;
 
   function pageFor(cursor: number, inspection?: Inspection) {
     if (screen.kind !== "menu") return;
     const skill = screen.items[cursor]?.skill;
     if (!skill || !inspection) return;
-    return skillPage(skill, screen, inspection, inner, height, 0);
+    return skillPage(skill, screen, inspection, inner, height);
   }
   const detailPage = pageFor(index, frame.inspection);
   const inspecting = detailPage?.inspection;
@@ -352,6 +326,9 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
             ? "Esc cancel"
             : "Working · please wait"
           : (machines ? (width < 84 ? "Tab Macs  " : "Tab machines   ") : "") + screen.hint;
+  const navigation = wide
+    ? "← → switch tabs   ↑↓ scroll   Enter actions   Esc back"
+    : "← → switch tabs   ↑↓ scroll   Esc back";
   useInput(
     (value, key) => {
       if (ui.read().screen !== screen) return;
@@ -375,19 +352,9 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         return ui.answer({ key: "machine", machine: host, id: item?.id, selected: marked });
       };
       const scrollComparison = (delta: number) => {
-        if (!grid || screen.kind !== "menu") return;
-        const page = comparisonPage(
-          screen,
-          cursor,
-          pending.current.comparisonTab,
-          width - grid.left,
-          height,
-        );
+        const limit = list?.maxOffset ?? 0;
         change({
-          offset: Math.max(
-            0,
-            Math.min(page.max, Math.min(page.max, pending.current.offset) + delta),
-          ),
+          offset: Math.max(0, Math.min(limit, Math.min(limit, pending.current.offset) + delta)),
         });
       };
       const position = pending.current.machine;
@@ -445,17 +412,23 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         const button = Number(mouse[1]);
         const x = Number(mouse[2]) - 2,
           y = Number(mouse[3]) - 1;
+        if ((button === 64 || button === 65) && list.detailTop !== undefined && y >= list.detailTop)
+          return scrollComparison(button === 64 ? -1 : 1);
         if (button === 64 || button === 65)
           return change({ cursor: Math.min(max, Math.max(0, cursor + (button === 64 ? -1 : 1))) });
         if (button !== 0) return;
         const target = list.hits.find((h) => h.row === y && x >= h.start && x < h.end)?.key;
         if (!target) return;
+        if (target.startsWith("tab:")) return change({ comparisonTab: Number(target.slice(4)) });
         if (target.startsWith("host:")) return chooseHost(target.slice(5));
         if (target.startsWith("row:")) {
           const next = Number(target.slice(4)),
             row = screen.items[next];
-          if (row?.selectable)
-            change({ cursor: next, selected: toggleSelection(marked, [row.id]) });
+          if (row)
+            change({
+              cursor: next,
+              selected: row.selectable ? toggleSelection(marked, [row.id]) : marked,
+            });
           return;
         }
         if (target === "Tab" && machines)
@@ -464,11 +437,11 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
           return change({
             selected: toggleSelection(
               marked,
-              target === "x" ? (screen.bulk ?? []) : item ? [item.id] : [],
+              target === "x" ? (screen.bulk ?? []) : item?.selectable ? [item.id] : [],
             ),
           });
         if (target === "enter" && item?.skill && !marked.length) return inspect(0);
-        return answer(target === "enter" && marked.length ? "batch" : target);
+        return answer(target === "enter" && screen.inventory && marked.length ? "batch" : target);
       }
       const focus = pending.current.action;
       if (wide && current && focus !== undefined) {
@@ -512,13 +485,20 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         const wheel = button === 64 ? -1 : button === 65 ? 1 : 0;
         if (button !== 0 && !wheel) return;
         const optionRow = y - contentTop - bodyHeight;
+        const onNavigation = current && !current.picking && optionRow === 0;
         if (
           !wheel &&
-          ((!overlay && y === height + 1) || (optionRow >= 0 && optionRow < options.length))
+          (onNavigation ||
+            (!overlay && y === top + bodyHeight + 1) ||
+            (optionRow >= 0 && optionRow < options.length))
         ) {
           const shortcut = overlay
             ? footerKey(options[optionRow] ?? "", x - left - 2, inner)
-            : footerKey(hint, x, width);
+            : footerKey(
+                onNavigation ? navigation : hint,
+                x - (modal ? left + 2 : 0),
+                modal ? inner : width,
+              );
           if (!shortcut || shortcut === "y") return; // writes require keyboard confirmation
           value = shortcut === "Space" ? " " : shortcut === "Ctrl+U" ? "u" : shortcut;
           key = {
@@ -527,6 +507,8 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
             escape: shortcut === "Esc",
             tab: shortcut === "Tab",
             ctrl: shortcut === "Ctrl+U",
+            leftArrow: shortcut === "←",
+            rightArrow: shortcut === "→",
             upArrow: shortcut === "↑",
             downArrow: shortcut === "↓",
           };
@@ -534,7 +516,7 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
           if (y < contentTop || y >= contentTop + bodyHeight || x < left || x >= left + dialogWidth)
             return;
           if (screen.kind === "menu") {
-            if (current && (grid || position === undefined) && x >= current.left) {
+            if (current && position === undefined) {
               if (wheel) {
                 if (inspection) scroll(wheel);
                 else if (current.max)
@@ -545,7 +527,7 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
                 return;
               }
               if (y === 0) {
-                const tab = tabAt(x - current.left - 2, current.room);
+                const tab = tabAt(x - 2, current.room);
                 if (tab !== undefined) inspect(tab);
               } else if (current.picking && y >= 3 + current.gap) {
                 const row = current.start + y - 3 - current.gap;
@@ -554,57 +536,23 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
               } else if (!inspection) inspect(0);
               return;
             }
-            if (grid) {
-              if (screen.comparison && x >= grid.left) {
-                if (wheel) return scrollComparison(wheel);
-                const tab = comparisonTabAt(x - grid.left - 2);
-                if (y === 0 && tab !== undefined)
-                  change({ comparisonTab: tab, machine: undefined });
-                return;
-              }
-              if (x >= grid.left - 2 || x === 0) return;
-              if (machines && y < grid.machines) {
-                const pos = position ?? machines.hosts.indexOf(machines.active);
-                if (wheel)
-                  return change({
-                    inspection: undefined,
-                    machine: Math.max(0, Math.min(machines.hosts.length - 1, pos + wheel)),
-                  });
-                const host =
-                  machines.hosts[windowStart(machines.hosts.length, pos, grid.machines) + y];
-                if (host !== undefined) chooseHost(host);
-                return;
-              }
-              if (y < grid.top) return;
-              if (!wheel) {
-                const next = windowStart(screen.items.length, index, grid.skills) + y - grid.top;
-                const target = screen.items[next];
-                if (target)
-                  change({
-                    cursor: next,
-                    machine: undefined,
-                    selected: target.selectable ? toggleSelection(marked, [target.id]) : marked,
-                  });
-                return;
-              }
-            }
-            if (!grid && machines && position !== undefined) {
+            if (machines && position !== undefined) {
               const { hosts, active } = machines;
               const hostIndex = position ?? hosts.indexOf(active);
-              const page = height;
+              const page = bodyHeight;
               if (wheel)
                 return change({
                   inspection: undefined,
                   machine: Math.max(0, Math.min(hosts.length - 1, hostIndex + wheel)),
                 });
-              if (x < 2 || x >= width - 2) return;
-              const host = hosts[windowStart(hosts.length, hostIndex, page) + y];
+              if (x < left + 2 || x >= left + dialogWidth - 2) return;
+              const host = hosts[windowStart(hosts.length, hostIndex, page) + y - contentTop];
               if (host !== undefined) chooseHost(host);
               return;
             }
             if (!wheel) {
               const page = choicePage(screen, index, inner, visible);
-              const row = y - contentTop - Number(page.header);
+              const row = y - contentTop;
               if (row < 0 || row >= page.lines || x < left + 2 || x - left - 2 >= page.left) return;
               const next = windowStart(screen.items.length, index, page.lines) + row;
               const target = screen.items[next];
@@ -705,14 +653,14 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         if (key.home || value === "g") change({ machine: 0 });
         if (key.end || value === "G") change({ machine: n - 1 });
         if (key.pageUp || key.pageDown) {
-          const page = grid?.machines ?? Math.min(5, height);
+          const page = Math.min(5, height);
           change({
             machine: key.pageUp ? Math.max(0, position - page) : Math.min(n - 1, position + page),
           });
         }
         return;
       }
-      if (grid && screen.kind === "menu" && screen.comparison) {
+      if (screen.kind === "menu" && screen.comparison) {
         if (key.leftArrow || key.rightArrow)
           return change({
             comparisonTab: (pending.current.comparisonTab + (key.leftArrow ? 2 : 1)) % 3,
@@ -742,7 +690,7 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
       if (key.pageUp || key.pageDown) {
         const page =
           screen.kind === "menu"
-            ? (list?.page ?? grid?.skills ?? choicePage(screen, cursor, inner, visible).lines)
+            ? (list?.page ?? choicePage(screen, cursor, inner, visible).lines)
             : visible;
         return change({
           cursor: key.pageUp ? Math.max(0, cursor - page) : Math.min(max, cursor + page),
@@ -781,9 +729,7 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
     : inspecting
       ? detailPage.picking
         ? detailPage.peers[detailPage.offset]
-        : wide
-          ? "← → switch tabs   ↑↓ scroll   Enter actions   Esc back"
-          : "← → switch tabs   ↑↓ scroll   Esc back"
+        : navigation
       : choosing
         ? machineName(machines, machines.hosts[machine] ?? machines.active)
         : screen.kind === "busy"
@@ -794,39 +740,8 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
     .slice(-Math.max(1, inner - 4))
     .join("");
   if (list) return <Ledger view={list} width={width} height={Math.max(11, rows - 1)} />;
-  if (grid && screen.kind === "menu")
-    return (
-      <Box flexDirection="column" paddingX={1} width={columns} height={rows - 1}>
-        <Box justifyContent="space-between">
-          <Text bold color="cyan">
-            skills-sync <Text dimColor>/ {shorten(clean(screen.title), width - 16)}</Text>
-          </Text>
-        </Box>
-        <Text> </Text>
-        <Text dimColor>{!covered && shorten(clean(note ?? ""), width - count.length - 3)}</Text>
-        <Box height={height + 2}>
-          <Navigation
-            selected={selected}
-            grid={grid}
-            menu={screen}
-            index={index}
-            machine={machine}
-          />
-          <Comparison
-            menu={screen}
-            index={index}
-            selected={selected}
-            tab={frame.comparisonTab}
-            offset={frame.offset}
-            width={width - grid.left}
-            height={height}
-          />
-        </Box>
-        <Text wrap="truncate-end">{covered || actions ? " " : shortcuts(hint)}</Text>
-      </Box>
-    );
   const title = choosing
-    ? "MACHINES"
+    ? "Switch machine"
     : inspecting
       ? "Skill details"
       : screen.kind === "busy"
@@ -834,11 +749,11 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
         : screen.title;
   const panel = (
     <Panel
-      dialog={overlay}
+      dialog={overlay || modal}
       active
       title={title}
       width={dialogWidth}
-      height={panelHeight + 2}
+      height={panelHeight + (modal ? 4 : 2)}
       counter={count}
     >
       {noteLine === 1 && (
@@ -853,14 +768,17 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
           choosing ? (
             machines.hosts
               .slice(
-                windowStart(machines.hosts.length, machine, height),
-                windowStart(machines.hosts.length, machine, height) + height,
+                windowStart(machines.hosts.length, machine, bodyHeight),
+                windowStart(machines.hosts.length, machine, bodyHeight) + bodyHeight,
               )
               .map((host) => (
                 <Text key={host} color={host === machines.hosts[machine] ? "cyan" : undefined}>
                   {host === machines.hosts[machine] ? "❯ " : "  "}
                   {host === machines.active ? "● " : "  "}
-                  {shorten(clean(machineName(machines, host)), inner - 4)}
+                  {shorten(
+                    clean(machines.labels?.[host] ?? machineName(machines, host)),
+                    inner - 4,
+                  )}
                 </Text>
               ))
           ) : detailPage ? (
@@ -895,6 +813,18 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
           ))
         )}
       </Box>
+      {modal && (
+        <>
+          <Text dimColor wrap="truncate-end">
+            {covered
+              ? " "
+              : inspecting && !detailPage.picking && !actions
+                ? shortcuts(navigation)
+                : shorten(clean(note ?? ""), inner)}
+          </Text>
+          <Text wrap="truncate-end">{covered || actions ? " " : shortcuts(hint)}</Text>
+        </>
+      )}
       {options.map((line, i) => (
         <Text key={"hint" + i} wrap="truncate-end">
           {shortcuts(line)}
@@ -902,6 +832,18 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
       ))}
     </Panel>
   );
+  if (modal && view)
+    return (
+      <Box flexDirection="column" width={columns} height={rows - 1}>
+        <Ledger view={view} width={width} height={Math.max(11, rows - 1)} />
+        <Box position="absolute" left={left + 1} top={top + 3}>
+          {panel}
+          {actions && detailPage && (
+            <ActionDialog menu={actions} cursor={frame.action ?? 0} name={detailPage.skill.name} />
+          )}
+        </Box>
+      </Box>
+    );
   const message = (
     <Text dimColor wrap="truncate-end">
       {covered ? " " : shorten(clean(note ?? ""), width) || " "}
@@ -920,7 +862,7 @@ function Frame({ ui, screen, scope, covered = false, overlay = false }: FramePro
     <Box flexDirection="column" paddingX={1} width={columns} height={Math.max(11, rows - 1)}>
       <Box justifyContent="space-between">
         <Text bold color="cyan">
-          skills-sync
+          ⇄ Skills Sync
         </Text>
         <Text dimColor>{shorten(clean(scope), width - 13)}</Text>
       </Box>

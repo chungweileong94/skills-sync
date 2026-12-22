@@ -1,3 +1,4 @@
+import { matches } from "./ledger.tsx";
 import { display, label } from "./machines.ts";
 import { hostname } from "node:os";
 import { check, message } from "../common.ts";
@@ -37,7 +38,7 @@ export async function choosePeer(ui: Terminal, host?: string, from = false): Pro
               label: display(p),
               tag: p.launcher ? "Launcher" : "SSH",
             })),
-            { id: "+", label: "Add a peer…" },
+            { id: "+", label: "Add machine…" },
           ],
           hint: "↑↓ move   Enter connect   Esc cancel",
         });
@@ -93,6 +94,10 @@ function item(row: Row): Item {
   return {
     id: row.name,
     label: row.name,
+    meta: [
+      row.from?.pin?.repo ?? row.from?.missingCommit?.repo,
+      row.to?.pin?.repo ?? row.to?.missingCommit?.repo,
+    ].join(" "),
     revisions: [short(row.from?.pin?.commit), short(row.to?.pin?.commit)],
     tag: row.action,
     selectable: selectable(row),
@@ -160,6 +165,7 @@ async function comparePeer(
   try {
     session.direction = direction;
     let query = "";
+    let filtering = false;
     let selected = session.rows
       .filter((row) => marked.includes(row.name) && selectable(row))
       .map((row) => row.name);
@@ -170,22 +176,15 @@ async function comparePeer(
           ? display(other)
           : machines.labels?.[""] === "This Mac"
             ? hostname()
-            : machines.labels?.[""];
-      const route = push
-        ? "Push · " + here + " → " + display(peer)
-        : "Pull · " + display(peer) + " → " + here;
-      const rows = session.rows.filter((row) =>
-        [
-          row.name,
-          row.action,
-          row.from?.pin?.repo ?? row.from?.missingCommit?.repo,
-          row.to?.pin?.repo ?? row.to?.missingCommit?.repo,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-      );
-      const visible = new Set(rows.map((r) => r.name));
+            : (machines.labels?.[""] ?? hostname());
+      const comparison = push
+        ? { direction: "Push" as const, from: here, to: display(peer) }
+        : { direction: "Pull" as const, from: display(peer), to: here };
+      const route = comparison.direction + " · " + comparison.from + " → " + comparison.to;
+      const all = session.rows;
+      const items = matches(all.map(item), filtering ? "" : query);
+      const visible = new Set(items.map((i) => i.id));
+      const rows = all.filter((row) => visible.has(row.name));
       selected = selected.filter((name) => visible.has(name));
       const readyCount = rows.filter(selectable).length;
       const blocked = rows.filter((r) => r.action === "conflict" || r.action === "skip").length;
@@ -199,25 +198,31 @@ async function comparePeer(
           hosts: other ? [peer.host] : machines.hosts,
           agents: session.to.agents,
         },
-        focus,
+        focus: focus ?? selected[0] ?? rows.find(selectable)?.name,
         selected,
-        comparison: true,
+        filtering,
+        comparison,
+        query,
         bulk: rows
           .filter((r) => r.action === "install" || r.action === "repair")
           .map((r) => r.name),
         note:
-          (query ? "/ " + query + " · " : "") +
           readyCount +
           " ready · " +
           blocked +
           " flagged · " +
           targets +
           (omitted ? " · " + omitted + " nonstandard names skipped" : ""),
-        items: rows.map(item),
+        items,
         empty: query ? "No matches. Esc clears the filter." : "Both inventories are empty.",
         hint: "Space mark  x bulk  d reverse  / filter  Enter review  Esc back",
         actions: "d/",
       });
+      if (filtering) {
+        filtering = false;
+        if (answer.key === "enter") query = answer.text ?? "";
+        continue;
+      }
       if (answer.key === "esc" && !query) return;
       focus = answer.id;
       selected = answer.selected;
@@ -242,16 +247,7 @@ async function comparePeer(
         continue;
       }
       if (answer.key === "/") {
-        const filter = await ui.ask({
-          kind: "prompt",
-          title: "Filter comparison",
-          initial: query,
-          note: "Name, action or repository · hidden marks will be cleared",
-          hint: "Enter filter   Ctrl+U clear   Esc cancel",
-        });
-        if (filter.key === "enter") {
-          query = filter.text ?? "";
-        }
+        filtering = true;
         continue;
       }
       if (answer.key === "d") {

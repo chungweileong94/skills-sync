@@ -23,6 +23,13 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     await tty.wait("release-notes");
     await tty.press("s", "Sync global skills");
     await tty.press("\r", "Push ·");
+    tty.resize(52, 12);
+    await tty.waitFrame("TARGET AGENTS");
+    await tty.press("v", "Source · fixture/tools");
+    await tty.press("J", "Source commit");
+    await tty.press("t", "Target agents · codex");
+    tty.resize(120);
+    await tty.waitFrame("Tab machines");
     await tty.press("\r", "Press Esc to go back, then Space to select this skill.");
     await tty.press("\x1b", "Enter review");
     await tty.press(" ", "1 selected");
@@ -51,7 +58,7 @@ test("wide terminal pushes the pinned revision, preserves other skills and pulls
     // The underlying comparison can also show the commit outside the dialog.
     const start = details.indexOf("╭─ release-notes");
     expect(start).toBeGreaterThan(0);
-    const dialog = details.slice(start, details.indexOf("╰", start));
+    const dialog = details.slice(start, details.indexOf("Enter back", start));
     expect(dialog.split(one)).toHaveLength(2);
     expect(details).not.toContain("Destination");
     expect(details).not.toContain("Space");
@@ -268,13 +275,13 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.press("\t", "Enter choose");
     await tty.press("j", "desktop");
     tty.resize(80);
-    await tty.wait("MACHINES");
+    await tty.wait("Switch machine");
     await tty.press("\x1b", "Tab Macs");
     const compact = await tty.waitFrame("q quit");
     expect(compact).toContain("Installed");
     expect(compact).toContain("Tab Macs");
     expect(compact).toContain("+ Add machine");
-    await tty.press("\t", "MACHINES");
+    await tty.press("\t", "Switch machine");
     await tty.press("j", "desktop");
     await tty.press("\r", "No skills here");
     await tty.press("S", "Sync from");
@@ -287,7 +294,10 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.wait("TARGET AGENTS");
     await tty.wait("1 selected");
     await tty.press("/", "Filter comparison");
-    await tty.press("conflict", "conflict");
+    expect(await tty.press("conflict", "/ conflict▌")).toContain("No matches");
+    await tty.press("\x1b", "1 selected");
+    await tty.press("/", "Filter comparison");
+    await tty.press("conflict", "No matches");
     await tty.press("\r", "No matches");
     await tty.press("\x1b", "0 selected");
     await tty.press("/", "Filter comparison");
@@ -295,13 +305,13 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.press("\r", "/ release");
     await tty.press("x", "1 selected");
     await tty.press("\t", "Enter choose");
-    await tty.press("G", "Add a peer");
+    await tty.press("G", "Add machine");
     await tty.press("\r", "Save a peer");
     await tty.press("\x1b", "1 selected");
     await tty.wait("/ release");
     await tty.wait("Push ·");
     await tty.press("\t", "Enter choose");
-    await tty.press("G", "Add a peer");
+    await tty.press("G", "Add machine");
     await tty.press("\r", "Save a peer");
     await tty.press("bad alias", "bad alias");
     await tty.press("\r", "Could not add peer");
@@ -320,7 +330,7 @@ test("Machines follows terminal width, isolates navigation and resets marks acro
     await tty.press("g", "This Mac");
     await tty.press("\r", "Installed");
     await tty.press("\t", "Enter choose");
-    await tty.press("G", "Add a peer");
+    await tty.press("G", "Add machine");
     await tty.press("\r", "Save a peer");
     await tty.press("\x1b", "Installed");
     await tty.press("p", "Project ·");
@@ -358,7 +368,7 @@ test("paging accounts for machine and skill headers, target agents and details",
     await tty.press("\x1b[6~", "17/30");
     await tty.press("\x1b[5~", "9/30");
     await tty.press("\t", "2/33");
-    // Five machine rows stay visible above the skills list.
+    // The machine chooser pages five hosts at a time.
     await tty.press("\x1b[6~", "7/33");
     await tty.press("\x1b[5~", "2/33");
     await tty.finish();

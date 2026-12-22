@@ -77,9 +77,9 @@ export function terminal(machine: Pick<Machine, "cwd" | "env">, columns = 80, co
     finish,
     text,
     raw: () => buffer,
-    resize: (cols: number) => {
+    resize: (cols: number, rows = 24) => {
       buffer = "";
-      proc.resize(cols, 24);
+      proc.resize(cols, rows);
     },
     stop: () => {
       if (!closed) proc.kill();

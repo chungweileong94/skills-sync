@@ -1,5 +1,5 @@
 import { shorten, wrap } from "./text.ts";
-import { Panel, missingOn } from "./panes.tsx";
+import { missingOn } from "./panes.tsx";
 import { Text, Box } from "ink";
 import { clean, unique } from "../common.ts";
 import type { Skill } from "../skills/inventory.ts";
@@ -33,15 +33,13 @@ type Line = {
 export function skillPage(
   skill: Skill,
   menu: Menu,
-  inspection: Inspection | undefined,
-  width: number,
+  inspection: Inspection,
+  room: number,
   height: number,
-  left: number,
 ) {
-  const room = width - left - (left ? 4 : 0);
   const title = clean(skill.name) + " · " + skill.status;
   const heading = shorten(title, room);
-  const tab = inspection?.tab ?? 0;
+  const tab = inspection.tab;
   const rows: Line[] = [];
   function add(text: string, tone?: Tone, bold = false) {
     for (const part of wrap([text], room)) rows.push({ text: part, tone, bold });
@@ -69,7 +67,7 @@ export function skillPage(
           : !menu.machines
             ? "Check your saved machine settings."
             : !peers.length
-              ? "Press Tab and choose Add a peer. No machines saved."
+              ? "Press Tab and choose Add machine. No machines saved."
               : "";
   const picking = tab === 2 && !blocked;
   if (picking) {
@@ -115,14 +113,13 @@ export function skillPage(
   const gap = height >= 14 ? 1 : 0;
   const size = height - 3 - gap;
   const max = Math.max(0, rows.length - (picking ? 1 : size));
-  const offset = Math.min(inspection?.offset ?? 0, max);
+  const offset = Math.min(inspection.offset, max);
   const start = picking
     ? Math.max(0, Math.min(rows.length - size, offset - Math.floor(size / 2)))
     : offset;
   return {
     gap,
     heading,
-    left,
     room,
     tab,
     picking,
@@ -152,14 +149,14 @@ function pressHint(text: string) {
 
 type PaneProps = { page: ReturnType<typeof skillPage>; height: number };
 export function SkillPane({ page, height }: PaneProps) {
-  const { left, room, tab, picking, rows, offset, start, size, heading, inspection } = page;
+  const { room, tab, picking, rows, offset, start, size, heading, inspection } = page;
   const visible = rows.slice(start, start + size);
   const progress =
     rows.length > size
       ? " " + (start + 1) + "–" + (start + visible.length) + "/" + rows.length
       : "";
-  const content = (
-    <>
+  return (
+    <Box flexDirection="column" height={height}>
       <Text wrap="truncate-end">
         {labels(room).map((label, i) => (
           <Text
@@ -169,13 +166,9 @@ export function SkillPane({ page, height }: PaneProps) {
             underline={tab === i}
           >
             {i ? "  " : ""}
-            {inspection ? (
-              <Text bold color="cyan">
-                {label[0]}
-              </Text>
-            ) : (
-              " "
-            )}
+            <Text bold color="cyan">
+              {label[0]}
+            </Text>
             <Text dimColor={tab !== i}>{label.slice(1)}</Text>
           </Text>
         ))}
@@ -199,21 +192,12 @@ export function SkillPane({ page, height }: PaneProps) {
           >
             {label !== undefined && <Text dimColor>{label.padEnd(11)}</Text>}
             {host
-              ? (pointed ? "❯ " : "  ") + (inspection?.marked.includes(host) ? "[x] " : "[ ] ")
+              ? (pointed ? "❯ " : "  ") + (inspection.marked.includes(host) ? "[x] " : "[ ] ")
               : ""}
             <Text color={tone}>{hint ? pressHint(text) : text || " "}</Text>
           </Text>
         );
       })}
-    </>
-  );
-  return left ? (
-    <Panel width={room + 4} height={height + 2} title="Skill details" active={!!inspection}>
-      {content}
-    </Panel>
-  ) : (
-    <Box flexDirection="column" height={height}>
-      {content}
     </Box>
   );
 }

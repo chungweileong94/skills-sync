@@ -30,7 +30,7 @@ export type Menu = Base & {
   bulk?: string[];
   split?: boolean;
   machines?: Machines;
-  comparison?: boolean;
+  comparison?: { direction: "Push" | "Pull"; from: string; to: string };
   inventory?: boolean;
   summary?: string;
   machineTitle?: string;

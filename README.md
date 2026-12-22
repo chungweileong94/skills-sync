@@ -64,7 +64,7 @@ The default lockfile is `~/.agents/.skill-lock.json`. If you set `XDG_STATE_HOME
 
 ## Sync between Macs
 
-Click **+ Add machine** or use **Tab** to choose **Add a peer**. Enter a verified SSH alias and an optional label. **M** works on the active or highlighted machine, even when a saved peer is offline. Forgetting a machine removes its label and saved connection. Installed skills and SSH settings stay intact.
+Click **+ Add machine** or use **Tab** to choose **Add machine**. Enter a verified SSH alias and an optional label. **M** works on the active or highlighted machine, even when a saved peer is offline. Forgetting a machine removes its label and saved connection. Installed skills and SSH settings stay intact.
 
 The global inventory reads up to three saved peers at once in the background over SSH. Switching reuses an in-progress read or a result up to 30 seconds old. A purple minus sign shows the missing machine’s label or a count when several are missing, based on the last successful read. Offline peers with no inventory are excluded. Set `SKILLS_SYNC_PREFETCH=0` to connect only on demand. Writes always require separate review.
 
@@ -111,7 +111,7 @@ Each selected machine must support remote removal and match the skill name, repo
 ### Review and apply changes
 
 1. From the local inventory, press **s**, choose `desktop`, and press **Enter**. On narrow terminals, **Machines** opens as a menu.
-2. Check **From**, **To**, and the receiving agents. In the split view, switch between Overview, Revisions, and Agents with **←** and **→**. Scroll the details with **J** and **K** or the mouse wheel. Press **d** to switch between push and pull. Changing direction or machines clears your selection.
+2. Check **From**, **To**, and the receiving agents. The full-width comparison opens on the first selected or actionable skill. Use **←** and **→** to switch between Overview, Revisions, and Agents below the list. Press **/** to filter by skill, action, or repository. **Enter** applies the filter and clears hidden marks. **Esc** cancels editing. Scroll the details with **J** and **K** or the mouse wheel. Press **d** to switch between push and pull. Changing direction or machines clears your selection.
 3. Press **Space** to mark individual skills. **x** toggles all visible installs and repairs. Select revision changes individually.
 4. Press **Enter** to verify the revisions and review the changes. Press **y** to apply or **Esc** to cancel.
 
