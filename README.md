@@ -4,21 +4,10 @@ Browse, install, update, and remove agent skills from your terminal. Compare two
 
 ## Quick start
 
-On macOS, install with Homebrew. Both commands use Homebrew’s Node 24 without changing the Node version in your shell.
-
-```sh
-brew install chungweileong94/tap/skills-sync
-```
-
-Alternatively, use npm with Node.js 22.20.0 or later.
+Install with npm and Node.js 22.20.0 or later.
 
 ```sh
 npm install -g @chungwei/skills-sync
-```
-
-If you switch installers, remove the previous installation first. Run `type -a skills-sync ss` to check which commands your shell finds.
-
-```sh
 skills-sync doctor
 skills-sync
 ```
@@ -121,7 +110,7 @@ For installs and revision changes, the receiving Mac fetches and verifies each s
 
 ## Troubleshooting
 
-- **SSH cannot find Node or Skills Sync.** Skills Sync checks the remote SSH session’s `PATH` first, then `/opt/homebrew/bin` and `/usr/local/bin`. For a custom installation, run `skills-sync setup-peer` on the remote Mac. On the local Mac, run `skills-sync peers add desktop --launcher`, then `skills-sync doctor desktop`. Repeat setup after upgrading if you use the launcher.
+- **SSH cannot find Node or Skills Sync.** Run `skills-sync setup-peer` on the remote Mac. On the local Mac, run `skills-sync peers add desktop --launcher`, then `skills-sync doctor desktop`. Repeat setup after upgrading if you use the launcher.
 - **Sync stopped partway through.** Compare again before retrying. Earlier changes may have succeeded. On the receiving Mac, check these default paths.
   - Last operation — `~/.local/state/skills-sync/last-operation.json`
   - Backup manifest — `~/.local/state/skills-sync/backups/<id>/manifest.json`
@@ -130,12 +119,7 @@ For installs and revision changes, the receiving Mac fetches and verifies each s
 
 ## Update or uninstall
 
-| Installer | Update                                | Uninstall                                |
-| --------- | ------------------------------------- | ---------------------------------------- |
-| Homebrew  | `brew upgrade skills-sync`            | `brew uninstall skills-sync`             |
-| npm       | `npm update -g @chungwei/skills-sync` | `npm uninstall -g @chungwei/skills-sync` |
-
-Your installed skills and recovery data stay in place.
+Update with `npm update -g @chungwei/skills-sync`. To remove the CLI, run `npm uninstall -g @chungwei/skills-sync`. Your installed skills and recovery data stay in place.
 
 ## Development
 

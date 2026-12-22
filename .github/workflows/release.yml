@@ -32,8 +32,6 @@ jobs:
       - run: vp run test
 
   release:
-    outputs:
-      pending: ${{ steps.changesets.outputs.has-changesets }}
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -53,39 +51,9 @@ jobs:
       - run: vp install --frozen-lockfile --ignore-scripts
       - run: vp run build
       - name: Create release PR or publish unpublished versions
-        id: changesets
         uses: changesets/action@8488615a623b1b9c987934bb89eae8af6a946ac1 # v2.1.1
         with:
           commit-message: "chore(release): 📦 version packages"
           pr-title: "chore(release): 📦 version packages"
           version-script: vp run changeset:version
           publish-script: vp run changeset:publish
-
-  homebrew:
-    needs: release
-    # Reconcile on reruns too, even if npm publication already succeeded.
-    if: needs.release.outputs.pending == 'false'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: chungweileong94/homebrew-tap
-          ref: main
-          path: tap
-          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-      - name: Publish formula
-        working-directory: tap
-        run: |
-          version=$(node -p "require('../package.json').version")
-          python3 scripts/update_skills_sync.py "$version"
-          ruby -c Formula/skills-sync.rb
-          git diff --check
-          if git diff --quiet -- Formula/skills-sync.rb; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update Skills Sync to $version" -- Formula/skills-sync.rb
-          git push origin HEAD:main

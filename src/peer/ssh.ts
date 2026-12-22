@@ -17,15 +17,6 @@ import {
   type Response,
 } from "./protocol.ts";
 
-// Non-interactive SSH shells often omit Homebrew. Keep the existing search
-// order and limit the fallback to this one peer process.
-const peerCommand = [
-  "exec /bin/sh -c '",
-  'export PATH="${PATH:+$PATH:}/opt/homebrew/bin:/usr/local/bin"; ',
-  'command -v skills-sync >/dev/null || { echo "skills-sync not found on PATH or in Homebrew. Install Skills Sync on the remote machine or configure --launcher." >&2; exit 127; }; ',
-  "exec skills-sync peer --stdio'",
-].join("");
-
 export function sshArgs(peer: Peer) {
   const { host, launcher } = peerSchema.parse(peer);
   return [
@@ -50,7 +41,7 @@ export function sshArgs(peer: Peer) {
     "ControlPath=none",
     "--",
     host,
-    launcher ? 'exec "$HOME/.local/bin/skills-sync-peer"' : peerCommand,
+    launcher ? 'exec "$HOME/.local/bin/skills-sync-peer"' : "skills-sync peer --stdio",
   ];
 }
 

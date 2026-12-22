@@ -26,18 +26,19 @@ const server = new ssh2.Server({ hostKeys: [readFileSync(join(root, "host"))] },
     client.on("session", (acceptSession) => {
       const session = acceptSession();
       session.on("exec", (accept, reject, info) => {
-        const launcher = 'exec "$HOME/.local/bin/skills-sync-peer"';
-        const standard = `exec /bin/sh -c 'export PATH="\${PATH:+$PATH:}/opt/homebrew/bin:/usr/local/bin"; command -v skills-sync >/dev/null || { echo "skills-sync not found on PATH or in Homebrew. Install Skills Sync on the remote machine or configure --launcher." >&2; exit 127; }; exec skills-sync peer --stdio'`;
-        if (info.command !== launcher && info.command !== standard) return reject();
+        if (
+          !["skills-sync peer --stdio", 'exec "$HOME/.local/bin/skills-sync-peer"'].includes(
+            info.command,
+          )
+        )
+          return reject();
         const channel = accept();
         const env = JSON.parse(
           readFileSync(join(root, studio ? "studio-env.json" : "remote-env.json"), "utf8"),
         ) as NodeJS.ProcessEnv;
-        // Run the fixed command with both Homebrew prefixes inside the disposable home.
-        const command = info.command
-          .replace("/opt/homebrew/bin", "$HOME/opt/homebrew/bin")
-          .replace("/usr/local/bin", "$HOME/usr/local/bin");
-        const child = spawn("/bin/sh", ["-c", command], { cwd: remote, env });
+        const child = info.command.startsWith("exec")
+          ? spawn(join(remote, ".local/bin/skills-sync-peer"), [], { cwd: remote, env })
+          : spawn("skills-sync", ["peer", "--stdio"], { cwd: remote, env });
         let failed = false;
         if (studio)
           channel.on("data", (chunk: Buffer) =>

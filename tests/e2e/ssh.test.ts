@@ -1,6 +1,6 @@
 import { test, expect } from "vite-plus/test";
 import { join } from "node:path";
-import { mkdirSync, renameSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { machines } from "./machines.ts";
 
 test("built app connects through actual OpenSSH over private pipes, including host key rejection", () => {
@@ -46,20 +46,11 @@ test("invalid flags, unknown hosts and edited launchers fail without changing th
   expect(laptop.cli("peers")).toContain("No peers");
 });
 
-test("SSH discovers both Homebrew prefixes without a launcher and prefers PATH", () => {
+test("a configured launcher works when SSH cannot find the CLI on PATH", () => {
   const { laptop, desktop } = machines();
-  const normal = join(desktop.home, "bin/skills-sync");
-  const arm = join(desktop.home, "opt/homebrew/bin");
-  const intel = join(desktop.home, "usr/local/bin");
-  mkdirSync(arm, { recursive: true });
-  mkdirSync(intel, { recursive: true });
-  const apple = join(arm, "skills-sync");
-  const mac = join(intel, "skills-sync");
-  writeFileSync(apple, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  desktop.cli("setup-peer");
+  unlinkSync(join(desktop.home, "bin/skills-sync"));
+  expect(laptop.attempt("doctor", "desktop").status).toBe(1);
+  laptop.cli("peers", "add", "desktop", "--launcher");
   expect(laptop.cli("doctor", "desktop")).toContain("protocol 2");
-  renameSync(normal, apple);
-  expect(laptop.cli("doctor", "desktop")).toContain("protocol 2");
-  renameSync(apple, mac);
-  expect(laptop.cli("doctor", "desktop")).toContain("protocol 2");
-  expect(laptop.cli("peers")).toBe("desktop");
 });
