@@ -121,7 +121,7 @@ For installs and revision changes, the receiving Mac fetches and verifies each s
 
 ## Troubleshooting
 
-- **SSH cannot find Node or Skills Sync.** Run `skills-sync setup-peer` on the remote Mac. On the local Mac, run `skills-sync peers add desktop --launcher`, then `skills-sync doctor desktop`. Repeat setup after upgrading if you use the launcher.
+- **SSH cannot find Node or Skills Sync.** Skills Sync checks the remote SSH session’s `PATH` first, then `/opt/homebrew/bin` and `/usr/local/bin`. For a custom installation, run `skills-sync setup-peer` on the remote Mac. On the local Mac, run `skills-sync peers add desktop --launcher`, then `skills-sync doctor desktop`. Repeat setup after upgrading if you use the launcher.
 - **Sync stopped partway through.** Compare again before retrying. Earlier changes may have succeeded. On the receiving Mac, check these default paths.
   - Last operation — `~/.local/state/skills-sync/last-operation.json`
   - Backup manifest — `~/.local/state/skills-sync/backups/<id>/manifest.json`

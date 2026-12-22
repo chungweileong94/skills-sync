@@ -66,7 +66,12 @@ test("transport takes only a validated alias, a fixed command and narrow invento
     expect(() => sshArgs({ host, launcher: false })).toThrow();
   }
   const args = sshArgs({ host: "dev@work-mac", launcher: false });
-  expect(args.slice(-3)).toEqual(["--", "dev@work-mac", "skills-sync peer --stdio"]);
+  expect(args.slice(-3, -1)).toEqual(["--", "dev@work-mac"]);
+  expect(args.at(-1)).toContain("/opt/homebrew/bin:/usr/local/bin");
+  expect(args.at(-1)).toBe(sshArgs({ host: "desktop", launcher: false }).at(-1));
+  expect(sshArgs({ host: "desktop", launcher: true }).at(-1)).toBe(
+    'exec "$HOME/.local/bin/skills-sync-peer"',
+  );
   expect(args).toEqual(
     expect.arrayContaining(["ForwardAgent=no", "BatchMode=yes", "StrictHostKeyChecking=yes"]),
   );
