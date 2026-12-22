@@ -1,5 +1,11 @@
 # @chungwei/skills-sync
 
+## 0.6.2
+
+### Patch Changes
+
+- 2d56be7: Install and update Skills Sync with npm. Homebrew distribution has ended. SSH now uses the remote PATH or the configured `--launcher` without adding extra search paths.
+
 ## 0.6.1
 
 ### Patch Changes
