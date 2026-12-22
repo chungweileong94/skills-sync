@@ -1,5 +1,11 @@
 # @chungwei/skills-sync
 
+## 0.6.0
+
+### Minor Changes
+
+- b51dd62: Use the full-width Ledger layout for push and pull comparisons. Filter skills as you type, compare revisions and target agents below the list, and open machine and skill controls without leaving Ledger.
+
 ## 0.5.0
 
 ### Minor Changes
