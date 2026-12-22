@@ -1,5 +1,11 @@
 # @chungwei/skills-sync
 
+## 0.6.1
+
+### Patch Changes
+
+- b52880d: Find Skills Sync automatically on Apple Silicon and Intel Macs when SSH omits Homebrew from the remote PATH. Explicit SSH launchers still take precedence.
+
 ## 0.6.0
 
 ### Minor Changes
