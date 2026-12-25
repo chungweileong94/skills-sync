@@ -62,6 +62,28 @@ test("install and remove round trip through the official CLI with both agent pla
   ).toContain("A clean fixture");
 });
 
+test("untracked removal rechecks local files and backs up the reviewed contents", async () => {
+  const project = sandbox();
+  const dir = fixture(join(project, ".agents"), "local-only");
+  const file = join(dir, "SKILL.md");
+  const inv = await inventory("project", project);
+  const skill = requireSkill(inv, "local-only");
+  expect(skill.status).toBe("untracked");
+  await expect(prepareChange(inv, skill, "update")).rejects.toThrow(/Missing source details/);
+  const stale = await prepareChange(inv, skill, "remove");
+  await appendFile(file, "local edits");
+  await expect(stale.apply()).rejects.toThrow(/changed since review/);
+  const review = await prepareChange(inv, skill, "remove");
+  expect(review.details).toContain(dir);
+  expect(review.removal).toBeUndefined();
+  await review.apply();
+  await expect(stat(dir)).rejects.toMatchObject({ code: "ENOENT" });
+  const record = JSON.parse(await readFile(join(stateDir(), "last-operation.json"), "utf8"));
+  expect(
+    await readFile(join(stateDir(), "backups", record.id, "copy-0", "SKILL.md"), "utf8"),
+  ).toContain("local edits");
+});
+
 test("changed source, stale destination and untracked collisions never overwrite files", async () => {
   const project = sandbox();
   const { dir, review } = await prepare(project);

@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fixture } from "../sandbox.ts";
 import { machines, official } from "./machines.ts";
 import { terminal } from "./terminal.ts";
 
@@ -100,3 +101,49 @@ test("shortcuts stand out in the footer and keyboard help without coloring descr
     tty.stop();
   }
 });
+
+test("untracked global removal can be cancelled before confirmation", async () => {
+  const { laptop } = machines();
+  const dir = fixture(join(laptop.home, ".agents"), "local-only");
+  const tty = terminal(laptop);
+  try {
+    await tty.wait("local-only");
+    await tty.press("r", "These files may be your only copy");
+    await tty.press("\x1b", "Enter inspect");
+    expect(existsSync(dir)).toBe(true);
+    await tty.press("r", "Remove · local-only");
+    await tty.press("y", "Removed · local-only");
+    expect(existsSync(dir)).toBe(false);
+    await tty.press("\r", "No skills here");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+});
+
+test("remote batch removal warns about untracked files and stays on the selected machine", async () => {
+  const { laptop, desktop, one } = machines();
+  fixture(join(laptop.home, ".agents"), "local-only");
+  fixture(join(desktop.home, ".agents"), "local-only");
+  desktop.install("release-notes", one);
+  const tty = terminal(laptop, 110);
+  try {
+    await tty.wait("q quit");
+    await tty.press("\t", "Enter choose");
+    await tty.press("j", "desktop");
+    await tty.press("\r", "release-notes");
+    await tty.press("x", "2 selected");
+    await tty.press("\r", "Actions · 2");
+    await tty.press("G", "Remove selected");
+    await tty.press("\r", "Review remove · 2");
+    await tty.wait("These files may be your only copy");
+    await tty.press("y", "Verified · desktop");
+    expect(existsSync(desktop.file("local-only"))).toBe(false);
+    expect(existsSync(desktop.file("release-notes"))).toBe(false);
+    expect(existsSync(laptop.file("local-only"))).toBe(true);
+    await tty.press("\r", "q quit");
+    await tty.finish();
+  } finally {
+    tty.stop();
+  }
+}, 60000);

@@ -47,6 +47,8 @@ In terminals with mouse support, click anywhere on a skill row to toggle selecti
 | Tab            | Open or focus **Machines** in global scope                  |
 | ? / Esc / q    | Show help, go back, or quit                                 |
 
+To remove an untracked skill, press **r**, review all listed placements, then press **y** to confirm or **Esc** to cancel. These files may be your only copy. Skills Sync saves a recovery backup on the selected machine before removal. You can also mark multiple skills and choose **Remove selected**.
+
 If a global GitHub skill shows `no commit`, press **m**. Press **Enter** to check the recorded ref or default branch, or paste a full commit SHA if the branch has moved. Skills Sync compares the installed files with that revision. If they match, review the commit and press **y** to record it in the displayed lockfile. Your files and agent links stay in place. A match verifies the content, but several commits can contain the same files.
 
 The default lockfile is `~/.agents/.skill-lock.json`. If you set `XDG_STATE_HOME`, Vercel uses `$XDG_STATE_HOME/skills/.skill-lock.json`. Repair supports version 3 lockfiles inside your home directory.

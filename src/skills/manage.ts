@@ -364,10 +364,19 @@ export async function prepareChange(
   const prospective = possibleChanges(inv, name, agents, action);
   const before = await inspect(inv, name, skill, prospective);
   const selector = action === "update" ? updateSelector(inv, skill) : undefined;
-  await verifyCurrent(inv, skill, before, pool, signal);
+  const untrackedRemoval = action === "remove" && skill.status === "untracked";
+  if (untrackedRemoval) {
+    check(
+      !skill.lock && !inv.guards.has(name) && before.digest,
+      "Expected an untracked skill with installed files.",
+    );
+  } else {
+    await verifyCurrent(inv, skill, before, pool, signal);
+  }
   const placements = unique([...agents, ...skill.agents]);
   const title = (action === "remove" ? "Remove" : "Update") + " · " + name;
   const details = [
+    ...(untrackedRemoval ? ["Untracked · These files may be your only copy."] : []),
     ...(skill.source ? ["Source · " + skill.source] : []),
     ...(skill.renamedFrom ? ["Published as · " + skill.renamedFrom] : []),
     ...(skill.lock?.commit ? ["Current commit · " + skill.lock.commit] : []),
@@ -389,7 +398,7 @@ export async function prepareChange(
         const result = await removeSkills([name], {
           cwd: inv.cwd,
           scope: inv.scope,
-          config: inv.config,
+          config: untrackedRemoval ? { ...inv.config, lockfile: false } : inv.config,
           agents,
           telemetry: false,
         });

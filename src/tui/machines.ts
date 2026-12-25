@@ -180,16 +180,20 @@ export async function remoteBatch(ui: Terminal, { peer, manifest }: Remote, oper
           ? "Agents · " + operation.agents.join(", ")
           : "All installed placements · recovery copy saved",
         ...requested.flatMap((name) => {
+          const entry = manifest.skills.find((s) => s.name === name);
           const source =
             operation.action === "install"
               ? operation.sources.find((s) => s.name === name)
-              : manifest.skills.find((s) => s.name === name)?.pin;
+              : entry?.pin;
           const placement = preview.placements.find((p) => p.name === name);
           return [
             (preview.ready.includes(name) ? operation.action : "Skipped") +
               " · " +
               name +
               (source ? " · " + source.repo + "@" + source.commit : ""),
+            ...(placement && operation.action === "remove" && entry?.problem === "Untracked"
+              ? ["Untracked · These files may be your only copy."]
+              : []),
             ...(placement
               ? [
                   "Agents · " + placement.agents.join(", ") + " · " + placement.mode,
