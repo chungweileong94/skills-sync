@@ -1,5 +1,11 @@
 # @chungwei/skills-sync
 
+## 0.7.0
+
+### Minor Changes
+
+- ff093c4: Allow reviewed removal of untracked skills, individually or in batches, with a recovery backup.
+
 ## 0.6.2
 
 ### Patch Changes
